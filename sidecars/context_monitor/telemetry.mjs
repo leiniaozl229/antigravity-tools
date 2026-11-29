@@ -67,42 +67,65 @@ async function callLsRpc(method, body = {}, timeoutMs = 5000) {
   return res.json();
 }
 
-function normalizeQuotaGroupLabel(label) {
-  return String(label || 'Unknown')
-    .replace(/\s*\((?:Extra[- ]?High|XHigh|High|Medium|Low|Fast|Max)\)\s*$/i, '')
-    .trim();
-}
-
-function extractQuotasAndModels(userStatus) {
+function extractModelLabelMap(userStatus) {
   const configs = userStatus?.cascadeModelConfigData?.clientModelConfigs || [];
   const modelLabelMap = new Map();
-  const grouped = new Map();
 
   for (const cfg of configs) {
     const modelId = cfg?.modelOrAlias?.model || cfg?.modelOrAlias?.alias || '';
     const label = cfg?.label || modelId;
     if (modelId) modelLabelMap.set(modelId, label);
+  }
+  return modelLabelMap;
+}
 
-    const qi = cfg?.quotaInfo;
-    if (!qi || typeof qi.remainingFraction !== 'number') continue;
-
-    const baseLabel = normalizeQuotaGroupLabel(label);
-    const resetTime = typeof qi.resetTime === 'string' ? qi.resetTime : null;
-    const key = `${baseLabel}::${resetTime || ''}::${qi.remainingFraction.toFixed(4)}`;
-
-    if (!grouped.has(key)) {
-      grouped.set(key, {
-        label: baseLabel,
-        remainingFraction: Math.max(0, Math.min(1, qi.remainingFraction)),
-        resetTime,
-      });
-    }
+function extractQuotaGroups(quotaSummaryResp, userStatus) {
+  const rawGroups = quotaSummaryResp?.response?.groups || quotaSummaryResp?.groups;
+  if (Array.isArray(rawGroups) && rawGroups.length > 0) {
+    return rawGroups.map((g) => ({
+      displayName: g?.displayName || 'Models',
+      buckets: (Array.isArray(g?.buckets) ? g.buckets : []).map((b) => {
+        const win = String(b?.window || '').toLowerCase();
+        const label =
+          win === 'weekly'
+            ? 'Weekly limit'
+            : win === '5h'
+              ? '5h limit'
+              : (b?.displayName || b?.bucketId || 'Limit');
+        return {
+          label,
+          window: win,
+          remainingFraction:
+            typeof b?.remainingFraction === 'number'
+              ? Math.max(0, Math.min(1, b.remainingFraction))
+              : 1,
+          resetTime: typeof b?.resetTime === 'string' ? b.resetTime : null,
+        };
+      }),
+    }));
   }
 
-  return {
-    modelLabelMap,
-    quotas: Array.from(grouped.values()),
-  };
+  // Fallback to GetUserStatus clientModelConfigs grouped into Gemini vs Claude/GPT
+  const configs = userStatus?.cascadeModelConfigData?.clientModelConfigs || [];
+  let gemini = null;
+  let thirdParty = null;
+  for (const cfg of configs) {
+    const qi = cfg?.quotaInfo;
+    if (!qi || typeof qi.remainingFraction !== 'number') continue;
+    const is3p = /claude|gpt/i.test(cfg?.label || '');
+    const bucket = {
+      label: '5h limit',
+      window: '5h',
+      remainingFraction: Math.max(0, Math.min(1, qi.remainingFraction)),
+      resetTime: typeof qi.resetTime === 'string' ? qi.resetTime : null,
+    };
+    if (is3p && !thirdParty) thirdParty = bucket;
+    if (!is3p && !gemini) gemini = bucket;
+  }
+  const fallback = [];
+  if (gemini) fallback.push({ displayName: 'Gemini Models', buckets: [gemini] });
+  if (thirdParty) fallback.push({ displayName: 'Claude and GPT models', buckets: [thirdParty] });
+  return fallback;
 }
 
 function extractConversations(allTrajResp) {
@@ -218,13 +241,16 @@ function extractTelemetryFromMetadata(metaResp, modelLabelMap) {
 export async function getTelemetrySnapshot(requestedCascadeId = '') {
   const now = new Date().toISOString();
   try {
-    const [userRes, trajRes] = await Promise.allSettled([
+    const [userRes, trajRes, quotaRes] = await Promise.allSettled([
       callLsRpc('GetUserStatus', {}),
       callLsRpc('GetAllCascadeTrajectories', {}),
+      callLsRpc('RetrieveUserQuotaSummary', {}),
     ]);
 
     const userStatus = userRes.status === 'fulfilled' ? userRes.value?.userStatus : null;
-    const { modelLabelMap, quotas } = extractQuotasAndModels(userStatus);
+    const quotaSummary = quotaRes.status === 'fulfilled' ? quotaRes.value : null;
+    const modelLabelMap = extractModelLabelMap(userStatus);
+    const quotaGroups = extractQuotaGroups(quotaSummary, userStatus);
 
     const conversations =
       trajRes.status === 'fulfilled' ? extractConversations(trajRes.value) : [];
@@ -250,7 +276,10 @@ export async function getTelemetrySnapshot(requestedCascadeId = '') {
       telemetry = extractTelemetryFromMetadata(metaResp, modelLabelMap);
     }
 
-    const planName = userStatus?.planStatus?.planInfo?.planName || '';
+    const planName =
+      userStatus?.userTier?.name ||
+      userStatus?.planStatus?.planInfo?.planName ||
+      '';
 
     return {
       ok: true,
@@ -260,7 +289,7 @@ export async function getTelemetrySnapshot(requestedCascadeId = '') {
       activeConversationId: activeId,
       conversations,
       ...telemetry,
-      quotas,
+      quotaGroups,
     };
   } catch (err) {
     return {
@@ -273,7 +302,7 @@ export async function getTelemetrySnapshot(requestedCascadeId = '') {
       context: null,
       latestTurn: null,
       sessionTotals: null,
-      quotas: [],
+      quotaGroups: [],
     };
   }
 }

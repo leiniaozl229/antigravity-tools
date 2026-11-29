@@ -219,26 +219,32 @@ export function renderMonitorHtml(viewMode = 'aux') {
     margin-top: 2px;
   }
   .kv-sub { font-size: 11px; color: var(--muted); margin-top: 1px; }
-  .quota-list { display: flex; flex-direction: column; gap: 8px; }
-  .quota-row { display: flex; flex-direction: column; gap: 4px; }
-  .quota-top {
+  .quota-list { display: flex; flex-direction: column; gap: 12px; }
+  .quota-group { display: flex; flex-direction: column; gap: 8px; }
+  .quota-group-title {
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--text);
+  }
+  .quota-bucket {
     display: flex;
+    align-items: center;
     justify-content: space-between;
-    font-size: 12px;
+    gap: 10px;
+  }
+  .quota-left { display: flex; flex-direction: column; gap: 1px; }
+  .quota-label { font-size: 12px; color: var(--muted); }
+  .quota-reset { font-size: 11px; color: var(--muted); opacity: 0.8; }
+  .quota-right {
+    display: flex;
+    align-items: center;
     gap: 8px;
-  }
-  .quota-name {
-    font-weight: 500;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-  .quota-meta {
+    font-size: 12px;
     color: var(--muted);
-    font-size: 11px;
     font-variant-numeric: tabular-nums;
     white-space: nowrap;
   }
+  .ring-svg { width: 18px; height: 18px; transform: rotate(-90deg); flex-shrink: 0; }
   .banner {
     background: rgba(239, 68, 68, 0.12);
     border: 1px solid var(--danger);
@@ -417,13 +423,13 @@ export function renderMonitorHtml(viewMode = 'aux') {
   function fmtCountdown(iso) {
     if (!iso) return '';
     const diffMs = new Date(iso).getTime() - Date.now();
-    if (!Number.isFinite(diffMs) || diffMs <= 0) return '即将重置';
+    if (!Number.isFinite(diffMs) || diffMs <= 0) return 'Resets soon';
     const mins = Math.floor(diffMs / 60000);
     const hrs = Math.floor(mins / 60);
     const days = Math.floor(hrs / 24);
-    if (days > 0) return days + 'd ' + (hrs % 24) + 'h 后重置';
-    if (hrs > 0) return hrs + 'h ' + (mins % 60) + 'm 后重置';
-    return mins + 'm 后重置';
+    if (days > 0) return 'Resets in ' + days + 'd ' + (hrs % 24) + 'h';
+    if (hrs > 0) return 'Resets in ' + hrs + 'h ' + (mins % 60) + 'm';
+    return 'Resets in ' + mins + 'm';
   }
 
   function barColor(pct) {
@@ -492,11 +498,45 @@ export function renderMonitorHtml(viewMode = 'aux') {
     });
   }
 
-  function renderQuotas(quotas) {
+  function createRingSvg(remPct, color) {
+    const ns = 'http://www.w3.org/2000/svg';
+    const svg = document.createElementNS(ns, 'svg');
+    svg.setAttribute('class', 'ring-svg');
+    svg.setAttribute('viewBox', '0 0 20 20');
+
+    const r = 7.5;
+    const c = 2 * Math.PI * r;
+    const offset = c * (1 - Math.max(0, Math.min(100, remPct)) / 100);
+
+    const bg = document.createElementNS(ns, 'circle');
+    bg.setAttribute('cx', '10');
+    bg.setAttribute('cy', '10');
+    bg.setAttribute('r', String(r));
+    bg.setAttribute('fill', 'none');
+    bg.setAttribute('stroke', 'var(--track)');
+    bg.setAttribute('stroke-width', '2.2');
+
+    const fg = document.createElementNS(ns, 'circle');
+    fg.setAttribute('cx', '10');
+    fg.setAttribute('cy', '10');
+    fg.setAttribute('r', String(r));
+    fg.setAttribute('fill', 'none');
+    fg.setAttribute('stroke', color);
+    fg.setAttribute('stroke-width', '2.2');
+    fg.setAttribute('stroke-linecap', 'round');
+    fg.setAttribute('stroke-dasharray', c.toFixed(2));
+    fg.setAttribute('stroke-dashoffset', offset.toFixed(2));
+
+    svg.appendChild(bg);
+    svg.appendChild(fg);
+    return svg;
+  }
+
+  function renderQuotas(groups) {
     const box = el('quotaList');
     while (box.firstChild) box.removeChild(box.firstChild);
 
-    if (!Array.isArray(quotas) || quotas.length === 0) {
+    if (!Array.isArray(groups) || groups.length === 0) {
       const empty = document.createElement('div');
       empty.className = 'kv-sub';
       empty.textContent = '暂无配额数据';
@@ -504,35 +544,47 @@ export function renderMonitorHtml(viewMode = 'aux') {
       return;
     }
 
-    for (const q of quotas) {
-      const remPct = Math.round(q.remainingFraction * 100);
-      const row = document.createElement('div');
-      row.className = 'quota-row';
+    for (const g of groups) {
+      const groupEl = document.createElement('div');
+      groupEl.className = 'quota-group';
 
-      const top = document.createElement('div');
-      top.className = 'quota-top';
-      const name = document.createElement('span');
-      name.className = 'quota-name';
-      name.textContent = q.label;
-      const meta = document.createElement('span');
-      meta.className = 'quota-meta';
-      const cd = fmtCountdown(q.resetTime);
-      meta.textContent = remPct + '%' + (cd ? ' · ' + cd : '');
-      top.appendChild(name);
-      top.appendChild(meta);
+      const title = document.createElement('div');
+      title.className = 'quota-group-title';
+      title.textContent = g.displayName || 'Models';
+      groupEl.appendChild(title);
 
-      const track = document.createElement('div');
-      track.className = 'bar-track';
-      track.style.height = '5px';
-      const fill = document.createElement('div');
-      fill.className = 'bar-fill';
-      fill.style.width = remPct + '%';
-      fill.style.background = quotaColor(remPct);
-      track.appendChild(fill);
+      for (const b of (g.buckets || [])) {
+        const remPct = Math.floor(b.remainingFraction * 100);
+        const row = document.createElement('div');
+        row.className = 'quota-bucket';
 
-      row.appendChild(top);
-      row.appendChild(track);
-      box.appendChild(row);
+        const left = document.createElement('div');
+        left.className = 'quota-left';
+        const lbl = document.createElement('div');
+        lbl.className = 'quota-label';
+        lbl.textContent = b.label || 'Limit';
+        left.appendChild(lbl);
+
+        if (b.resetTime && remPct < 100) {
+          const rst = document.createElement('div');
+          rst.className = 'quota-reset';
+          rst.textContent = fmtCountdown(b.resetTime);
+          left.appendChild(rst);
+        }
+
+        const right = document.createElement('div');
+        right.className = 'quota-right';
+        const pctTxt = document.createElement('span');
+        pctTxt.textContent = remPct + '% left';
+        right.appendChild(pctTxt);
+        right.appendChild(createRingSvg(remPct, quotaColor(remPct)));
+
+        row.appendChild(left);
+        row.appendChild(right);
+        groupEl.appendChild(row);
+      }
+
+      box.appendChild(groupEl);
     }
   }
 
@@ -595,7 +647,7 @@ export function renderMonitorHtml(viewMode = 'aux') {
         '新输入 ' + fmtTokens(tot.inputTokens) + ' · 输出 ' + fmtTokens(tot.outputTokens);
     }
 
-    renderQuotas(data.quotas || []);
+    renderQuotas(data.quotaGroups || []);
     el('updatedAt').textContent = '更新于 ' + new Date(data.timestamp).toLocaleTimeString();
   }
 
