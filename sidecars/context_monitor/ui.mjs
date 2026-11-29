@@ -1118,9 +1118,11 @@ export function renderMonitorHtml(viewMode = 'aux') {
 
     if (tot) {
       const allSum = tot.inputTokens + tot.cacheReadTokens + tot.outputTokens;
+      const totPrompt = tot.inputTokens + tot.cacheReadTokens;
+      const totCachePct = totPrompt > 0 ? ((tot.cacheReadTokens / totPrompt) * 100).toFixed(1) + '%' : '0%';
       el('sessionTotalVal').textContent = fmtTokens(allSum);
       el('sessionTotalSub').textContent =
-        '新输入 ' + fmtTokens(tot.inputTokens) + ' · 输出 ' + fmtTokens(tot.outputTokens);
+        '累计命中 ' + totCachePct + ' · 输入 ' + fmtTokens(tot.inputTokens) + ' · 输出 ' + fmtTokens(tot.outputTokens);
     }
 
     renderQuotas(data.quotaGroups || []);
