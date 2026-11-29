@@ -295,6 +295,7 @@ export function renderMonitorHtml(viewMode = 'aux') {
     border-radius: 10px;
     padding: 10px 12px;
   }
+  .kv.span-2 { grid-column: span 2; }
   .kv-label { font-size: 11px; color: var(--muted); }
   .kv-val {
     font-size: 15px;
@@ -652,6 +653,11 @@ export function renderMonitorHtml(viewMode = 'aux') {
           <div id="latencyVal" class="kv-val">—</div>
           <div class="kv-sub">TTFT / Stream</div>
         </div>
+        <div class="kv span-2">
+          <div class="kv-label">本轮速度</div>
+          <div id="turnSpeedVal" class="kv-val">—</div>
+          <div id="turnSpeedSub" class="kv-sub">输出 / 流式耗时</div>
+        </div>
       </div>
     </section>
 
@@ -681,21 +687,7 @@ export function renderMonitorHtml(viewMode = 'aux') {
           <div id="sessionOutputVal" class="kv-val">—</div>
           <div id="sessionThinkSub" class="kv-sub">Thinking: —</div>
         </div>
-      </div>
-    </section>
-
-    <section class="card span-2">
-      <div class="card-head">
-        <span class="card-title">输出速度 (Output Speed)</span>
-        <span id="speedModelBadge" class="badge">—</span>
-      </div>
-      <div class="kv-grid">
-        <div class="kv">
-          <div class="kv-label">本轮速度</div>
-          <div id="turnSpeedVal" class="kv-val">—</div>
-          <div id="turnSpeedSub" class="kv-sub">输出 / 流式耗时</div>
-        </div>
-        <div class="kv">
+        <div class="kv span-2">
           <div class="kv-label">会话均速</div>
           <div id="sessionSpeedVal" class="kv-val">—</div>
           <div id="sessionSpeedSub" class="kv-sub">累计有效流式输出</div>
@@ -1161,7 +1153,6 @@ export function renderMonitorHtml(viewMode = 'aux') {
     const tot = data.sessionTotals;
     el('modelBadge').textContent = turn?.model || '—';
     el('turnModelBadge').textContent = turn?.responseModel || turn?.model || '—';
-    el('speedModelBadge').textContent = turn?.model || '—';
     el('turnCountBadge').textContent = (tot?.callCount || 0) + ' 次调用';
     el('planBadge').textContent = data.planName || 'Local';
 
