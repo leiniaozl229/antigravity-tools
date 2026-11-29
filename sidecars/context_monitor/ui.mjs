@@ -535,6 +535,17 @@ export function renderMonitorHtml(viewMode = 'aux') {
     body { padding: 22px 24px; }
     .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .card.span-2 { grid-column: span 2; }
+    .quota-list {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 20px;
+    }
+    .quota-group + .quota-group {
+      padding-top: 0;
+      border-top: none;
+      padding-left: 20px;
+      border-left: 1px solid var(--border);
+    }
     .kpi-strip { grid-template-columns: repeat(5, minmax(0, 1fr)); }
     .kpi-item,
     .kpi-item:nth-child(1),
@@ -617,34 +628,63 @@ export function renderMonitorHtml(viewMode = 'aux') {
 
     <section class="card">
       <div class="card-head">
-        <span class="card-title">最近一轮 & 累计</span>
-        <span id="turnCountBadge" class="badge">0 轮</span>
+        <span class="card-title">最近一轮 (Latest Turn)</span>
+        <span id="turnModelBadge" class="badge">—</span>
       </div>
       <div class="kv-grid">
         <div class="kv">
-          <div class="kv-label">缓存命中率</div>
+          <div class="kv-label">本轮缓存命中率</div>
           <div id="cacheHitVal" class="kv-val">—</div>
           <div id="cacheReadSub" class="kv-sub">Cache Read: —</div>
         </div>
         <div class="kv">
-          <div class="kv-label">本轮输入 / 输出</div>
-          <div id="turnIoVal" class="kv-val">—</div>
+          <div class="kv-label">本轮新输入</div>
+          <div id="turnInputVal" class="kv-val">—</div>
+          <div class="kv-sub">未命中缓存部分</div>
+        </div>
+        <div class="kv">
+          <div class="kv-label">本轮输出</div>
+          <div id="turnOutputVal" class="kv-val">—</div>
           <div id="turnThinkSub" class="kv-sub">Thinking: —</div>
         </div>
         <div class="kv">
           <div class="kv-label">响应耗时</div>
           <div id="latencyVal" class="kv-val">—</div>
-          <div id="latencySub" class="kv-sub">TTFT / Stream</div>
-        </div>
-        <div class="kv">
-          <div class="kv-label">会话累计 Token</div>
-          <div id="sessionTotalVal" class="kv-val">—</div>
-          <div id="sessionTotalSub" class="kv-sub">含缓存读取</div>
+          <div class="kv-sub">TTFT / Stream</div>
         </div>
       </div>
     </section>
 
     <section class="card">
+      <div class="card-head">
+        <span class="card-title">会话累计 (Session Totals)</span>
+        <span id="turnCountBadge" class="badge">0 次调用</span>
+      </div>
+      <div class="kv-grid">
+        <div class="kv">
+          <div class="kv-label">累计总 Token</div>
+          <div id="sessionTotalVal" class="kv-val">—</div>
+          <div class="kv-sub">含缓存读取</div>
+        </div>
+        <div class="kv">
+          <div class="kv-label">累计缓存命中率</div>
+          <div id="sessionCacheHitVal" class="kv-val">—</div>
+          <div id="sessionCacheReadSub" class="kv-sub">Cache Read: —</div>
+        </div>
+        <div class="kv">
+          <div class="kv-label">累计新输入</div>
+          <div id="sessionInputVal" class="kv-val">—</div>
+          <div class="kv-sub">未命中缓存</div>
+        </div>
+        <div class="kv">
+          <div class="kv-label">累计输出</div>
+          <div id="sessionOutputVal" class="kv-val">—</div>
+          <div id="sessionThinkSub" class="kv-sub">Thinking: —</div>
+        </div>
+      </div>
+    </section>
+
+    <section class="card span-2">
       <div class="card-head">
         <span class="card-title">模型配额 (Quota)</span>
         <span id="planBadge" class="badge">—</span>
@@ -1101,6 +1141,7 @@ export function renderMonitorHtml(viewMode = 'aux') {
     const turn = data.latestTurn;
     const tot = data.sessionTotals;
     el('modelBadge').textContent = turn?.model || '—';
+    el('turnModelBadge').textContent = turn?.responseModel || turn?.model || '—';
     el('turnCountBadge').textContent = (tot?.callCount || 0) + ' 次调用';
     el('planBadge').textContent = data.planName || 'Local';
 
@@ -1108,8 +1149,8 @@ export function renderMonitorHtml(viewMode = 'aux') {
       el('cacheHitVal').textContent =
         turn.cacheHitRate !== null ? turn.cacheHitRate.toFixed(1) + '%' : '0%';
       el('cacheReadSub').textContent = 'Cache Read: ' + fmtTokens(turn.cacheReadTokens);
-      el('turnIoVal').textContent =
-        fmtTokens(turn.inputTokens) + ' / ' + fmtTokens(turn.outputTokens);
+      el('turnInputVal').textContent = fmtTokens(turn.inputTokens);
+      el('turnOutputVal').textContent = fmtTokens(turn.outputTokens);
       el('turnThinkSub').textContent = 'Thinking: ' + fmtTokens(turn.thinkingTokens);
       const ttft = turn.ttftSec !== null ? turn.ttftSec.toFixed(1) + 's' : '—';
       const stream = turn.streamingSec !== null ? turn.streamingSec.toFixed(1) + 's' : '—';
@@ -1121,8 +1162,11 @@ export function renderMonitorHtml(viewMode = 'aux') {
       const totPrompt = tot.inputTokens + tot.cacheReadTokens;
       const totCachePct = totPrompt > 0 ? ((tot.cacheReadTokens / totPrompt) * 100).toFixed(1) + '%' : '0%';
       el('sessionTotalVal').textContent = fmtTokens(allSum);
-      el('sessionTotalSub').textContent =
-        '累计命中 ' + totCachePct + ' · 输入 ' + fmtTokens(tot.inputTokens) + ' · 输出 ' + fmtTokens(tot.outputTokens);
+      el('sessionCacheHitVal').textContent = totCachePct;
+      el('sessionCacheReadSub').textContent = 'Cache Read: ' + fmtTokens(tot.cacheReadTokens);
+      el('sessionInputVal').textContent = fmtTokens(tot.inputTokens);
+      el('sessionOutputVal').textContent = fmtTokens(tot.outputTokens);
+      el('sessionThinkSub').textContent = 'Thinking: ' + fmtTokens(tot.thinkingTokens);
     }
 
     renderQuotas(data.quotaGroups || []);
