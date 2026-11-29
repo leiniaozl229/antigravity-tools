@@ -142,6 +142,79 @@ function extractConversations(allTrajResp) {
     .slice(0, 30);
 }
 
+const GROUP_LABEL_MAP = {
+  'Tools': '工具定义 (Tools)',
+  'Skills': '技能 (Skills)',
+  'System Prompt': '系统提示词 (System)',
+  'Subagents': '子代理 (Subagents)',
+  'Plugins': '插件 (Plugins)',
+  'Mcp Tools': 'MCP 工具',
+};
+
+function buildDetailedBreakdown(rawGroups) {
+  const rows = [];
+
+  for (const g of rawGroups) {
+    const groupName = g?.name || 'Other';
+    const groupTokens = toNum(g?.numTokens);
+    if (groupTokens <= 0) continue;
+
+    const rawChildren = Array.isArray(g?.children) ? g.children : [];
+
+    if (g?.type === 'TOKEN_TYPE_CHAT_MESSAGES' || groupName === 'Chat Messages') {
+      if (rawChildren.length > 0) {
+        const buckets = {
+          tool: { key: 'chat_tools', name: '工具调用与输出', tokens: 0, children: [] },
+          model: { key: 'chat_model', name: '模型回复', tokens: 0, children: [] },
+          user: { key: 'chat_user', name: '用户输入', tokens: 0, children: [] },
+        };
+
+        for (const ch of rawChildren) {
+          const t = toNum(ch?.numTokens);
+          if (t <= 0) continue;
+          const cname = String(ch?.name || '');
+          if (/USER_INPUT/i.test(cname)) {
+            buckets.user.tokens += t;
+            buckets.user.children.push({ name: cname, tokens: t });
+          } else if (/PLANNER_RESPONSE/i.test(cname)) {
+            buckets.model.tokens += t;
+            buckets.model.children.push({ name: cname, tokens: t });
+          } else {
+            buckets.tool.tokens += t;
+            buckets.tool.children.push({ name: cname, tokens: t });
+          }
+        }
+
+        for (const b of Object.values(buckets)) {
+          if (b.tokens <= 0) continue;
+          b.children.sort((a, c) => c.tokens - a.tokens);
+          rows.push({
+            key: b.key,
+            name: b.name,
+            tokens: b.tokens,
+            children: b.children.slice(0, 10),
+          });
+        }
+        continue;
+      }
+    }
+
+    const children = rawChildren
+      .map((ch) => ({ name: String(ch?.name || 'item'), tokens: toNum(ch?.numTokens) }))
+      .filter((ch) => ch.tokens > 0)
+      .sort((a, b) => b.tokens - a.tokens);
+
+    rows.push({
+      key: String(g?.type || groupName),
+      name: GROUP_LABEL_MAP[groupName] || groupName,
+      tokens: groupTokens,
+      children: children.length > 1 ? children : [],
+    });
+  }
+
+  return rows.sort((a, b) => b.tokens - a.tokens);
+}
+
 function extractTelemetryFromMetadata(metaResp, modelLabelMap) {
   const list = Array.isArray(metaResp?.generatorMetadata)
     ? metaResp.generatorMetadata
@@ -199,13 +272,7 @@ function extractTelemetryFromMetadata(metaResp, modelLabelMap) {
   const rawGroups = Array.isArray(cw.tokenBreakdown?.groups)
     ? cw.tokenBreakdown.groups
     : [];
-  const breakdown = rawGroups
-    .map((g) => ({
-      name: g?.name || 'Other',
-      tokens: toNum(g?.numTokens),
-    }))
-    .filter((g) => g.tokens > 0)
-    .sort((a, b) => b.tokens - a.tokens);
+  const breakdown = buildDetailedBreakdown(rawGroups);
 
   const modelId = latestEntry.model || u.model || '';
   const modelLabel =

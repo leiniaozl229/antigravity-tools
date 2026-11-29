@@ -194,22 +194,93 @@ export function renderMonitorHtml(viewMode = 'aux') {
     display: flex;
     gap: 1.5px;
   }
-  .legend {
+  .breakdown-list {
     display: flex;
-    flex-wrap: wrap;
-    gap: 6px 12px;
+    flex-direction: column;
+    gap: 6px;
+    padding-top: 2px;
+  }
+  .bd-row-wrap {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+  .bd-row {
+    display: grid;
+    grid-template-columns: minmax(115px, 1.3fr) minmax(56px, 1fr) auto;
+    align-items: center;
+    gap: 10px;
+    font-size: 12px;
+    padding: 3px 4px;
+    border-radius: 6px;
+  }
+  .bd-row.expandable { cursor: pointer; }
+  .bd-row.expandable:hover { background: var(--bg); }
+  .bd-name {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    min-width: 0;
+    color: var(--text);
+  }
+  .bd-name-txt {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .bd-chev {
+    font-size: 10px;
+    color: var(--muted);
+    transition: transform 0.15s ease;
+    flex-shrink: 0;
+  }
+  .bd-chev.open { transform: rotate(90deg); }
+  .bd-bar-track {
+    width: 100%;
+    height: 6px;
+    background: var(--track);
+    border-radius: 999px;
+    overflow: hidden;
+  }
+  .bd-bar-fill {
+    height: 100%;
+    border-radius: 999px;
+    min-width: 2px;
+  }
+  .bd-val {
     font-size: 11px;
     color: var(--muted);
+    font-variant-numeric: tabular-nums;
+    text-align: right;
+    white-space: nowrap;
   }
-  .legend-item {
-    display: inline-flex;
+  .bd-row.free .bd-name { color: var(--muted); }
+  .bd-children {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    padding: 4px 6px 6px 20px;
+    margin-bottom: 2px;
+    border-left: 2px solid var(--border);
+    margin-left: 8px;
+  }
+  .bd-child {
+    display: flex;
+    justify-content: space-between;
     align-items: center;
-    gap: 5px;
+    gap: 10px;
+    font-size: 11px;
+    color: var(--muted);
     font-variant-numeric: tabular-nums;
   }
+  .bd-child-name {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
   .swatch {
-    width: 7px;
-    height: 7px;
+    width: 8px;
+    height: 8px;
     border-radius: 2px;
     flex-shrink: 0;
   }
@@ -541,7 +612,7 @@ export function renderMonitorHtml(viewMode = 'aux') {
         <div id="ctxBar" class="bar-fill" style="width:0%;background:var(--accent)"></div>
       </div>
       <div id="breakdownBar" class="stack-track"></div>
-      <div id="breakdownLegend" class="legend"></div>
+      <div id="breakdownLegend" class="breakdown-list"></div>
     </section>
 
     <section class="card">
@@ -644,7 +715,7 @@ export function renderMonitorHtml(viewMode = 'aux') {
 
 <script>
 (function() {
-  const PALETTE = ['#38bdf8', '#a78bfa', '#34d399', '#fbbf24', '#fb7185', '#94a3b8', '#f97316'];
+  const PALETTE = ['#38bdf8', '#a78bfa', '#34d399', '#fbbf24', '#fb7185', '#f97316', '#94a3b8', '#2dd4bf', '#818cf8'];
   const el = (id) => document.getElementById(id);
   const sidecarApi = (typeof window.sidecar === 'object' && window.sidecar !== null) ? window.sidecar : null;
 
@@ -655,6 +726,7 @@ export function renderMonitorHtml(viewMode = 'aux') {
   let activeTab = 'live';
   let heatmapMode = 'daily';
   let lastStatsData = null;
+  const expandedBreakdownKeys = new Set();
 
   function readInitialHostConversationId() {
     if (sidecarApi && typeof sidecarApi.conversationId === 'string' && sidecarApi.conversationId.trim()) {
@@ -766,35 +838,140 @@ export function renderMonitorHtml(viewMode = 'aux') {
     sel.value = prev;
   }
 
-  function renderBreakdown(groups, total) {
+  function renderBreakdown(groups, usedTotal, maxTokens) {
     const bar = el('breakdownBar');
-    const legend = el('breakdownLegend');
+    const list = el('breakdownLegend');
     while (bar.firstChild) bar.removeChild(bar.firstChild);
-    while (legend.firstChild) legend.removeChild(legend.firstChild);
+    while (list.firstChild) list.removeChild(list.firstChild);
 
-    if (!Array.isArray(groups) || groups.length === 0 || !total) return;
+    if (!Array.isArray(groups) || groups.length === 0 || !usedTotal) return;
+    const denom = maxTokens > 0 ? maxTokens : usedTotal;
 
     groups.forEach((g, idx) => {
       const color = PALETTE[idx % PALETTE.length];
-      const pct = Math.max(0.5, (g.tokens / total) * 100);
+      const segPct = Math.max(0.5, (g.tokens / usedTotal) * 100);
+      const winPct = (g.tokens / denom) * 100;
 
       const seg = document.createElement('div');
-      seg.style.width = pct + '%';
+      seg.style.width = segPct + '%';
       seg.style.background = color;
-      seg.title = g.name + ': ' + fmtTokens(g.tokens);
+      seg.title = g.name + ': ' + fmtTokens(g.tokens) + ' (' + winPct.toFixed(1) + '%)';
       bar.appendChild(seg);
 
-      const item = document.createElement('span');
-      item.className = 'legend-item';
+      const hasChildren = Array.isArray(g.children) && g.children.length > 0;
+      const rowKey = g.key || g.name;
+      const isOpen = hasChildren && expandedBreakdownKeys.has(rowKey);
+
+      const wrap = document.createElement('div');
+      wrap.className = 'bd-row-wrap';
+
+      const row = document.createElement('div');
+      row.className = 'bd-row' + (hasChildren ? ' expandable' : '');
+
+      const nameEl = document.createElement('div');
+      nameEl.className = 'bd-name';
       const sw = document.createElement('span');
       sw.className = 'swatch';
       sw.style.background = color;
-      const txt = document.createElement('span');
-      txt.textContent = g.name + ' ' + fmtTokens(g.tokens);
-      item.appendChild(sw);
-      item.appendChild(txt);
-      legend.appendChild(item);
+      const nameTxt = document.createElement('span');
+      nameTxt.className = 'bd-name-txt';
+      nameTxt.textContent = g.name;
+      nameEl.appendChild(sw);
+      nameEl.appendChild(nameTxt);
+      if (hasChildren) {
+        const chev = document.createElement('span');
+        chev.className = 'bd-chev' + (isOpen ? ' open' : '');
+        chev.textContent = '▸';
+        nameEl.appendChild(chev);
+      }
+
+      const track = document.createElement('div');
+      track.className = 'bd-bar-track';
+      const fill = document.createElement('div');
+      fill.className = 'bd-bar-fill';
+      fill.style.width = Math.min(100, Math.max(1.5, winPct)).toFixed(1) + '%';
+      fill.style.background = color;
+      track.appendChild(fill);
+
+      const val = document.createElement('div');
+      val.className = 'bd-val';
+      val.textContent = fmtTokens(g.tokens) + ' · ' + winPct.toFixed(1) + '%';
+
+      row.appendChild(nameEl);
+      row.appendChild(track);
+      row.appendChild(val);
+      wrap.appendChild(row);
+
+      if (hasChildren) {
+        const childBox = document.createElement('div');
+        childBox.className = 'bd-children';
+        childBox.style.display = isOpen ? 'flex' : 'none';
+        for (const ch of g.children) {
+          const cRow = document.createElement('div');
+          cRow.className = 'bd-child';
+          const cName = document.createElement('span');
+          cName.className = 'bd-child-name';
+          cName.textContent = ch.name;
+          const cVal = document.createElement('span');
+          cVal.textContent = fmtTokens(ch.tokens);
+          cRow.appendChild(cName);
+          cRow.appendChild(cVal);
+          childBox.appendChild(cRow);
+        }
+        wrap.appendChild(childBox);
+
+        row.addEventListener('click', () => {
+          const chev = row.querySelector('.bd-chev');
+          if (expandedBreakdownKeys.has(rowKey)) {
+            expandedBreakdownKeys.delete(rowKey);
+            childBox.style.display = 'none';
+            if (chev) chev.classList.remove('open');
+          } else {
+            expandedBreakdownKeys.add(rowKey);
+            childBox.style.display = 'flex';
+            if (chev) chev.classList.add('open');
+          }
+        });
+      }
+
+      list.appendChild(wrap);
     });
+
+    if (maxTokens > usedTotal) {
+      const freeTokens = maxTokens - usedTotal;
+      const freePct = (freeTokens / maxTokens) * 100;
+      const row = document.createElement('div');
+      row.className = 'bd-row free';
+
+      const nameEl = document.createElement('div');
+      nameEl.className = 'bd-name';
+      const sw = document.createElement('span');
+      sw.className = 'swatch';
+      sw.style.background = 'var(--track)';
+      sw.style.border = '1px solid var(--border)';
+      const nameTxt = document.createElement('span');
+      nameTxt.className = 'bd-name-txt';
+      nameTxt.textContent = '剩余可用空间';
+      nameEl.appendChild(sw);
+      nameEl.appendChild(nameTxt);
+
+      const track = document.createElement('div');
+      track.className = 'bd-bar-track';
+      const fill = document.createElement('div');
+      fill.className = 'bd-bar-fill';
+      fill.style.width = freePct.toFixed(1) + '%';
+      fill.style.background = 'var(--border)';
+      track.appendChild(fill);
+
+      const val = document.createElement('div');
+      val.className = 'bd-val';
+      val.textContent = fmtTokens(freeTokens) + ' · ' + freePct.toFixed(1) + '%';
+
+      row.appendChild(nameEl);
+      row.appendChild(track);
+      row.appendChild(val);
+      list.appendChild(row);
+    }
   }
 
   function createRingSvg(remPct, color) {
@@ -912,13 +1089,13 @@ export function renderMonitorHtml(viewMode = 'aux') {
       el('ctxRemain').textContent = '剩余 ' + fmtTokens(ctx.remainingTokens) + ' tokens';
       el('ctxBar').style.width = Math.min(100, pct).toFixed(1) + '%';
       el('ctxBar').style.background = barColor(pct);
-      renderBreakdown(ctx.breakdown, ctx.usedTokens);
+      renderBreakdown(ctx.breakdown, ctx.usedTokens, ctx.maxTokens);
     } else {
       el('ctxPct').textContent = '—%';
       el('ctxUsedMax').textContent = '暂无上下文数据';
       el('ctxRemain').textContent = '发送一条消息后自动显示';
       el('ctxBar').style.width = '0%';
-      renderBreakdown([], 0);
+      renderBreakdown([], 0, 0);
     }
 
     const turn = data.latestTurn;
