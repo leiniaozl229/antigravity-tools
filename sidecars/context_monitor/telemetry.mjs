@@ -235,6 +235,8 @@ function extractTelemetryFromMetadata(metaResp, modelLabelMap) {
   let totalOutput = 0;
   let totalThinking = 0;
   let totalCacheRead = 0;
+  let totalStreamingSec = 0;
+  let totalTimedOutput = 0;
   let callCount = 0;
   let latestEntry = null;
 
@@ -242,13 +244,22 @@ function extractTelemetryFromMetadata(metaResp, modelLabelMap) {
     const cm = entry?.chatModel;
     if (!cm) continue;
     const u = cm.usage || {};
+    const out = toNum(u.outputTokens);
     totalInput += toNum(u.inputTokens);
-    totalOutput += toNum(u.outputTokens);
+    totalOutput += out;
     totalThinking += toNum(u.thinkingOutputTokens);
     totalCacheRead += toNum(u.cacheReadTokens);
+    const streamSec = parseDurationSec(cm.streamingDuration);
+    if (streamSec && streamSec >= 0.15 && out > 0) {
+      totalStreamingSec += streamSec;
+      totalTimedOutput += out;
+    }
     callCount += 1;
     latestEntry = cm;
   }
+
+  const avgTokensPerSec =
+    totalStreamingSec > 0 ? totalTimedOutput / totalStreamingSec : null;
 
   const sessionTotals = {
     callCount,
@@ -256,6 +267,7 @@ function extractTelemetryFromMetadata(metaResp, modelLabelMap) {
     outputTokens: totalOutput,
     thinkingTokens: totalThinking,
     cacheReadTokens: totalCacheRead,
+    avgTokensPerSec,
   };
 
   if (!latestEntry) {
@@ -292,6 +304,13 @@ function extractTelemetryFromMetadata(metaResp, modelLabelMap) {
     modelId ||
     'Unknown Model';
 
+  const ttftSec = parseDurationSec(latestEntry.timeToFirstToken);
+  const streamingSec = parseDurationSec(latestEntry.streamingDuration);
+  const tokensPerSec =
+    streamingSec && streamingSec >= 0.15 && outputTokens > 0
+      ? outputTokens / streamingSec
+      : null;
+
   return {
     context: {
       usedTokens,
@@ -309,8 +328,9 @@ function extractTelemetryFromMetadata(metaResp, modelLabelMap) {
       responseTokens,
       cacheReadTokens,
       cacheHitRate,
-      ttftSec: parseDurationSec(latestEntry.timeToFirstToken),
-      streamingSec: parseDurationSec(latestEntry.streamingDuration),
+      ttftSec,
+      streamingSec,
+      tokensPerSec,
     },
     sessionTotals,
   };

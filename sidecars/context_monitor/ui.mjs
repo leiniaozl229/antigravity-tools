@@ -1151,7 +1151,10 @@ export function renderMonitorHtml(viewMode = 'aux') {
       el('cacheReadSub').textContent = 'Cache Read: ' + fmtTokens(turn.cacheReadTokens);
       el('turnInputVal').textContent = fmtTokens(turn.inputTokens);
       el('turnOutputVal').textContent = fmtTokens(turn.outputTokens);
-      el('turnThinkSub').textContent = 'Thinking: ' + fmtTokens(turn.thinkingTokens);
+      const tpsTxt = typeof turn.tokensPerSec === 'number' && Number.isFinite(turn.tokensPerSec)
+        ? ' · ' + Math.round(turn.tokensPerSec) + ' tok/s'
+        : '';
+      el('turnThinkSub').textContent = 'Thinking: ' + fmtTokens(turn.thinkingTokens) + tpsTxt;
       const ttft = turn.ttftSec !== null ? turn.ttftSec.toFixed(1) + 's' : '—';
       const stream = turn.streamingSec !== null ? turn.streamingSec.toFixed(1) + 's' : '—';
       el('latencyVal').textContent = ttft + ' / ' + stream;
@@ -1166,7 +1169,10 @@ export function renderMonitorHtml(viewMode = 'aux') {
       el('sessionCacheReadSub').textContent = 'Cache Read: ' + fmtTokens(tot.cacheReadTokens);
       el('sessionInputVal').textContent = fmtTokens(tot.inputTokens);
       el('sessionOutputVal').textContent = fmtTokens(tot.outputTokens);
-      el('sessionThinkSub').textContent = 'Thinking: ' + fmtTokens(tot.thinkingTokens);
+      const avgTpsTxt = typeof tot.avgTokensPerSec === 'number' && Number.isFinite(tot.avgTokensPerSec)
+        ? ' · 均速 ' + Math.round(tot.avgTokensPerSec) + ' tok/s'
+        : '';
+      el('sessionThinkSub').textContent = 'Thinking: ' + fmtTokens(tot.thinkingTokens) + avgTpsTxt;
     }
 
     renderQuotas(data.quotaGroups || []);
