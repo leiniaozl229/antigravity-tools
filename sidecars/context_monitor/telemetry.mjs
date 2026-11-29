@@ -22,7 +22,7 @@ function parseLoopbackBaseUrl(rawAddress) {
   return url.origin;
 }
 
-function toNum(val) {
+export function toNum(val) {
   if (typeof val === 'number' && Number.isFinite(val)) return val;
   if (typeof val === 'string' && val.trim() !== '') {
     const n = Number(val);
@@ -40,7 +40,7 @@ function parseDurationSec(raw) {
   return null;
 }
 
-async function callLsRpc(method, body = {}, timeoutMs = 5000) {
+export async function callLsRpc(method, body = {}, timeoutMs = 5000) {
   const baseUrl = parseLoopbackBaseUrl(process.env.ANTIGRAVITY_LS_ADDRESS);
   const csrf = process.env.ANTIGRAVITY_CSRF_TOKEN || '';
   if (!csrf) {

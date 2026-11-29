@@ -1,0 +1,385 @@
+/**
+ * Incremental, local-only historical token statistics & heatmap aggregator.
+ *
+ * - Reads trajectories from Antigravity's loopback Language Server.
+ * - Persists per-conversation summaries to Sidecar's local data directory so
+ *   historical streaks and heatmaps survive conversation cleanup.
+ * - Zero external dependencies, zero outbound network traffic.
+ */
+
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { callLsRpc, toNum } from './telemetry.mjs';
+
+const STATS_FILE_NAME = 'token-stats-v1.json';
+const CACHE_TTL_MS = 15_000;
+const MAX_CONCURRENCY = 4;
+
+let lastRefreshMs = 0;
+let cachedResponse = null;
+
+function getDataDir() {
+  const envDir = process.env.ANTIGRAVITY_EXECUTABLE_DATA_DIR;
+  if (typeof envDir === 'string' && envDir.trim()) {
+    return envDir.trim();
+  }
+  return path.join(
+    os.homedir(),
+    '.gemini',
+    'antigravity',
+    'sidecar_data',
+    'my-context-monitor',
+    'context_monitor',
+    'data',
+  );
+}
+
+function getStatsFilePath() {
+  return path.join(getDataDir(), STATS_FILE_NAME);
+}
+
+function loadStore() {
+  try {
+    const raw = fs.readFileSync(getStatsFilePath(), 'utf8');
+    const parsed = JSON.parse(raw);
+    if (parsed && typeof parsed === 'object' && parsed.conversations && typeof parsed.conversations === 'object') {
+      return parsed;
+    }
+  } catch { /* first run or unreadable */ }
+  return { version: 1, conversations: {} };
+}
+
+function saveStore(store) {
+  try {
+    const dir = getDataDir();
+    fs.mkdirSync(dir, { recursive: true });
+    const target = getStatsFilePath();
+    const tmp = `${target}.${process.pid}.tmp`;
+    fs.writeFileSync(tmp, JSON.stringify(store, null, 2) + '\n', { encoding: 'utf8', mode: 0o600 });
+    fs.renameSync(tmp, target);
+  } catch {
+    // Non-fatal: in-memory stats still work even if disk is read-only
+  }
+}
+
+function formatLocalDayKey(date) {
+  const y = date.getFullYear();
+  const m = String(date.getMonth() + 1).padStart(2, '0');
+  const d = String(date.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
+function parseDayKeyFromIso(iso) {
+  if (!iso) return null;
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return null;
+  return formatLocalDayKey(d);
+}
+
+function parseDurationSec(raw) {
+  if (typeof raw === 'number' && Number.isFinite(raw)) return raw;
+  if (typeof raw === 'string') {
+    const m = /^([\d.]+)s$/i.exec(raw.trim());
+    if (m) return Number(m[1]);
+  }
+  return 0;
+}
+
+function summarizeTrajectoryMetadata(metaResp, createdTime, lastModifiedTime) {
+  const list = Array.isArray(metaResp?.generatorMetadata)
+    ? metaResp.generatorMetadata
+    : [];
+
+  let inputTokens = 0;
+  let cacheReadTokens = 0;
+  let outputTokens = 0;
+  let callCount = 0;
+  let modelTimeSec = 0;
+
+  for (const entry of list) {
+    const cm = entry?.chatModel;
+    if (!cm) continue;
+    const u = cm.usage || {};
+    inputTokens += toNum(u.inputTokens);
+    cacheReadTokens += toNum(u.cacheReadTokens);
+    outputTokens += toNum(u.outputTokens);
+    modelTimeSec += parseDurationSec(cm.timeToFirstToken) + parseDurationSec(cm.streamingDuration);
+    callCount += 1;
+  }
+
+  let spanSec = 0;
+  if (createdTime && lastModifiedTime) {
+    const startMs = new Date(createdTime).getTime();
+    const endMs = new Date(lastModifiedTime).getTime();
+    if (Number.isFinite(startMs) && Number.isFinite(endMs) && endMs > startMs) {
+      spanSec = Math.round((endMs - startMs) / 1000);
+    }
+  }
+
+  return {
+    createdTime: createdTime || '',
+    lastModifiedTime: lastModifiedTime || '',
+    dayKey: parseDayKeyFromIso(lastModifiedTime || createdTime) || formatLocalDayKey(new Date()),
+    durationSec: spanSec > 0 ? spanSec : Math.round(modelTimeSec),
+    totalTokens: inputTokens + cacheReadTokens + outputTokens,
+    inputTokens,
+    cacheReadTokens,
+    outputTokens,
+    callCount,
+  };
+}
+
+async function mapWithConcurrency(items, limit, fn) {
+  const results = [];
+  let idx = 0;
+  async function worker() {
+    while (idx < items.length) {
+      const current = idx;
+      idx += 1;
+      results[current] = await fn(items[current]);
+    }
+  }
+  const workers = Array.from({ length: Math.min(limit, items.length) }, () => worker());
+  await Promise.all(workers);
+  return results;
+}
+
+function quantizeLevel(value, maxValue) {
+  if (!value || value <= 0 || !maxValue || maxValue <= 0) return 0;
+  const ratio = Math.sqrt(value / maxValue);
+  if (ratio >= 0.75) return 4;
+  if (ratio >= 0.48) return 3;
+  if (ratio >= 0.24) return 2;
+  return 1;
+}
+
+function computeStreaks(dailyMap) {
+  const activeDays = Object.entries(dailyMap)
+    .filter(([, v]) => v.totalTokens > 0)
+    .map(([k]) => k)
+    .sort();
+
+  if (activeDays.length === 0) {
+    return { longestStreakDays: 0, currentStreakDays: 0 };
+  }
+
+  const toDayNum = (key) => {
+    const [y, m, d] = key.split('-').map(Number);
+    return Math.floor(Date.UTC(y, m - 1, d) / 86_400_000);
+  };
+
+  let longest = 1;
+  let run = 1;
+  for (let i = 1; i < activeDays.length; i += 1) {
+    if (toDayNum(activeDays[i]) === toDayNum(activeDays[i - 1]) + 1) {
+      run += 1;
+      if (run > longest) longest = run;
+    } else {
+      run = 1;
+    }
+  }
+
+  const todayNum = toDayNum(formatLocalDayKey(new Date()));
+  const lastActiveNum = toDayNum(activeDays[activeDays.length - 1]);
+  let current = 0;
+  if (lastActiveNum === todayNum || lastActiveNum === todayNum - 1) {
+    current = 1;
+    for (let i = activeDays.length - 2; i >= 0; i -= 1) {
+      if (toDayNum(activeDays[i]) === toDayNum(activeDays[i + 1]) - 1) {
+        current += 1;
+      } else {
+        break;
+      }
+    }
+  }
+
+  return { longestStreakDays: longest, currentStreakDays: current };
+}
+
+function buildHeatmapData(dailyMap, peakDailyTokens) {
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+
+  // Align to 52 full weeks + current partial week (Sunday start, 7 rows per week)
+  const totalWeeks = 53;
+  const endDow = today.getDay(); // 0=Sun..6=Sat
+  const startDate = new Date(today);
+  startDate.setDate(today.getDate() - endDow - (totalWeeks - 1) * 7);
+
+  const weeks = [];
+  const monthLabels = [];
+  let lastLabeledMonth = -1;
+
+  for (let w = 0; w < totalWeeks; w += 1) {
+    const days = [];
+    let weekTokens = 0;
+    let weekInput = 0;
+    let weekCache = 0;
+    let weekOutput = 0;
+    let activeDays = 0;
+
+    for (let r = 0; r < 7; r += 1) {
+      const d = new Date(startDate);
+      d.setDate(startDate.getDate() + w * 7 + r);
+      const isFuture = d.getTime() > today.getTime();
+      const key = formatLocalDayKey(d);
+      const rec = !isFuture ? dailyMap[key] : null;
+      const tokens = rec ? rec.totalTokens : 0;
+
+      if (r === 0 || (w === 0 && r === 0)) {
+        const m = d.getMonth();
+        if (m !== lastLabeledMonth) {
+          // Avoid crowding the first column if month changes right away
+          if (monthLabels.length === 0 || w - monthLabels[monthLabels.length - 1].weekIndex >= 3) {
+            monthLabels.push({ weekIndex: w, label: `${m + 1}月` });
+            lastLabeledMonth = m;
+          }
+        }
+      }
+
+      if (tokens > 0) {
+        weekTokens += tokens;
+        weekInput += rec.inputTokens;
+        weekCache += rec.cacheReadTokens;
+        weekOutput += rec.outputTokens;
+        activeDays += 1;
+      }
+
+      days.push({
+        date: key,
+        tokens,
+        inputTokens: rec ? rec.inputTokens : 0,
+        cacheReadTokens: rec ? rec.cacheReadTokens : 0,
+        outputTokens: rec ? rec.outputTokens : 0,
+        level: isFuture ? -1 : quantizeLevel(tokens, peakDailyTokens),
+      });
+    }
+
+    weeks.push({
+      startDate: days[0].date,
+      endDate: days[6].date,
+      totalTokens: weekTokens,
+      inputTokens: weekInput,
+      cacheReadTokens: weekCache,
+      outputTokens: weekOutput,
+      activeDays,
+      days,
+    });
+  }
+
+  const peakWeeklyTokens = weeks.reduce((m, w) => Math.max(m, w.totalTokens), 0);
+  const weeklySeries = weeks.map((w) => ({
+    startDate: w.startDate,
+    endDate: w.endDate,
+    totalTokens: w.totalTokens,
+    inputTokens: w.inputTokens,
+    cacheReadTokens: w.cacheReadTokens,
+    outputTokens: w.outputTokens,
+    activeDays: w.activeDays,
+    level: quantizeLevel(w.totalTokens, peakWeeklyTokens),
+  }));
+
+  return { weeks, weeklySeries, peakWeeklyTokens, monthLabels };
+}
+
+export async function getTokenStats(forceRefresh = false) {
+  const now = Date.now();
+  if (!forceRefresh && cachedResponse && now - lastRefreshMs < CACHE_TTL_MS) {
+    return cachedResponse;
+  }
+
+  try {
+    const store = loadStore();
+    const allResp = await callLsRpc('GetAllCascadeTrajectories', {}, 8000);
+    const summaries = allResp?.trajectorySummaries || {};
+
+    const toFetch = [];
+    for (const [id, info] of Object.entries(summaries)) {
+      const prev = store.conversations[id];
+      const mod = info?.lastModifiedTime || '';
+      const created = info?.createdTime || '';
+      if (!prev || prev.lastModifiedTime !== mod || prev.totalTokens === undefined) {
+        toFetch.push({ id, created, mod });
+      }
+    }
+
+    if (toFetch.length > 0) {
+      let dirty = false;
+      await mapWithConcurrency(toFetch, MAX_CONCURRENCY, async ({ id, created, mod }) => {
+        try {
+          const metaResp = await callLsRpc(
+            'GetCascadeTrajectoryGeneratorMetadata',
+            { cascadeId: id },
+            6000,
+          );
+          store.conversations[id] = summarizeTrajectoryMetadata(metaResp, created, mod);
+          dirty = true;
+        } catch {
+          // Skip transient error for a single trajectory
+        }
+      });
+      if (dirty) {
+        saveStore(store);
+      }
+    }
+
+    const dailyMap = {};
+    let totalTokens = 0;
+    let longestTaskDurationSec = 0;
+    let totalConversations = 0;
+
+    for (const rec of Object.values(store.conversations)) {
+      if (!rec || typeof rec !== 'object') continue;
+      totalConversations += 1;
+      const t = toNum(rec.totalTokens);
+      totalTokens += t;
+      if (toNum(rec.durationSec) > longestTaskDurationSec) {
+        longestTaskDurationSec = toNum(rec.durationSec);
+      }
+
+      const key = rec.dayKey || parseDayKeyFromIso(rec.lastModifiedTime || rec.createdTime);
+      if (!key) continue;
+      if (!dailyMap[key]) {
+        dailyMap[key] = { totalTokens: 0, inputTokens: 0, cacheReadTokens: 0, outputTokens: 0 };
+      }
+      dailyMap[key].totalTokens += t;
+      dailyMap[key].inputTokens += toNum(rec.inputTokens);
+      dailyMap[key].cacheReadTokens += toNum(rec.cacheReadTokens);
+      dailyMap[key].outputTokens += toNum(rec.outputTokens);
+    }
+
+    let peakDailyTokens = 0;
+    for (const d of Object.values(dailyMap)) {
+      if (d.totalTokens > peakDailyTokens) peakDailyTokens = d.totalTokens;
+    }
+
+    const { longestStreakDays, currentStreakDays } = computeStreaks(dailyMap);
+    const heatmap = buildHeatmapData(dailyMap, peakDailyTokens);
+
+    cachedResponse = {
+      ok: true,
+      timestamp: new Date().toISOString(),
+      error: null,
+      summary: {
+        totalTokens,
+        peakDailyTokens,
+        longestTaskDurationSec,
+        longestStreakDays,
+        currentStreakDays,
+        totalConversations,
+      },
+      heatmap,
+    };
+    lastRefreshMs = now;
+    return cachedResponse;
+  } catch (err) {
+    return {
+      ok: false,
+      timestamp: new Date().toISOString(),
+      error: err instanceof Error ? err.message : String(err),
+      summary: null,
+      heatmap: null,
+    };
+  }
+}

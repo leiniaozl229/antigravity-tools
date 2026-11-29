@@ -9,6 +9,7 @@
 
 import http from 'node:http';
 import { getTelemetrySnapshot } from './telemetry.mjs';
+import { getTokenStats } from './stats.mjs';
 import { renderMonitorHtml } from './ui.mjs';
 
 function parseStandalonePort(argv) {
@@ -54,6 +55,16 @@ async function startSidecarMode() {
     });
   }, 'GET');
 
+  app.api('/api/stats', async (data) => {
+    const rawForce = Array.isArray(data?.force) ? data.force[0] : data?.force;
+    const force = rawForce === '1' || rawForce === 'true';
+    const stats = await getTokenStats(force);
+    return new Response(JSON.stringify(stats), {
+      contentType: 'application/json; charset=utf-8',
+      status: 200,
+    });
+  }, 'GET');
+
   const shutdown = async () => {
     try { await app.close(); } catch { /* ignore */ }
     process.exit(0);
@@ -86,6 +97,14 @@ function startStandaloneMode(port) {
       const snap = await getTelemetrySnapshot(cascadeId);
       res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
       res.end(JSON.stringify(snap));
+      return;
+    }
+
+    if (url.pathname === '/api/stats') {
+      const force = url.searchParams.get('force') === '1' || url.searchParams.get('force') === 'true';
+      const stats = await getTokenStats(force);
+      res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+      res.end(JSON.stringify(stats));
       return;
     }
 

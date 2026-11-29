@@ -27,6 +27,11 @@ export function renderMonitorHtml(viewMode = 'aux') {
     --warn: #f59e0b;
     --danger: #ef4444;
     --track: #222736;
+    --hm-0: #232733;
+    --hm-1: #0c3b6e;
+    --hm-2: #07599e;
+    --hm-3: #1d8cf8;
+    --hm-4: #7dd3fc;
   }
   @media (prefers-color-scheme: light) {
     :root {
@@ -40,6 +45,11 @@ export function renderMonitorHtml(viewMode = 'aux') {
       --warn: #d97706;
       --danger: #dc2626;
       --track: #e5e9f0;
+      --hm-0: #e7ebf2;
+      --hm-1: #bae6fd;
+      --hm-2: #38bdf8;
+      --hm-3: #0284c7;
+      --hm-4: #0369a1;
     }
   }
   * { box-sizing: border-box; }
@@ -245,6 +255,163 @@ export function renderMonitorHtml(viewMode = 'aux') {
     white-space: nowrap;
   }
   .ring-svg { width: 18px; height: 18px; transform: rotate(-90deg); flex-shrink: 0; }
+  .tabs {
+    display: inline-flex;
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 2px;
+    gap: 2px;
+  }
+  .tab-btn {
+    border: 0;
+    background: transparent;
+    color: var(--muted);
+    padding: 4px 10px;
+    border-radius: 6px;
+    font-size: 12px;
+    font-weight: 500;
+  }
+  .tab-btn.active {
+    background: var(--track);
+    color: var(--text);
+  }
+  .tab-panel { display: none; flex-direction: column; gap: 10px; }
+  .tab-panel.active { display: flex; }
+  .kpi-strip {
+    display: grid;
+    grid-template-columns: ${isFull ? 'repeat(5, minmax(0, 1fr))' : 'repeat(auto-fit, minmax(105px, 1fr))'};
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 14px 8px;
+    gap: 10px 0;
+  }
+  .kpi-item {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    padding: 2px 8px;
+    border-right: ${isFull ? '1px solid var(--border)' : 'none'};
+  }
+  .kpi-item:last-child { border-right: none; }
+  .kpi-val {
+    font-size: ${isFull ? '18px' : '16px'};
+    font-weight: 700;
+    color: var(--text);
+    font-variant-numeric: tabular-nums;
+    letter-spacing: -0.01em;
+  }
+  .kpi-label {
+    font-size: 11px;
+    color: var(--muted);
+    margin-top: 4px;
+  }
+  .mode-switch {
+    display: inline-flex;
+    gap: 10px;
+    align-items: center;
+  }
+  .mode-btn {
+    border: 0;
+    background: transparent;
+    padding: 2px 4px;
+    font-size: 12px;
+    color: var(--muted);
+    cursor: pointer;
+  }
+  .mode-btn.active {
+    color: var(--text);
+    font-weight: 600;
+  }
+  .hm-scroll {
+    overflow-x: auto;
+    padding-bottom: 4px;
+  }
+  .hm-inner {
+    display: inline-flex;
+    flex-direction: column;
+    gap: 6px;
+    min-width: 100%;
+  }
+  .hm-grid {
+    display: grid;
+    grid-auto-flow: column;
+    grid-template-rows: repeat(7, 11px);
+    grid-auto-columns: 11px;
+    gap: 3.5px;
+    align-items: center;
+    justify-items: center;
+  }
+  .hm-dot {
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    background: var(--hm-0);
+    transition: transform 0.12s ease;
+  }
+  .hm-dot:hover { transform: scale(1.25); }
+  .hm-dot.lv-1 { background: var(--hm-1); }
+  .hm-dot.lv-2 { background: var(--hm-2); }
+  .hm-dot.lv-3 { background: var(--hm-3); }
+  .hm-dot.lv-4 { background: var(--hm-4); }
+  .hm-dot.lv-future { opacity: 0; pointer-events: none; }
+  .hm-weekly {
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: 11px;
+    gap: 3.5px;
+    height: 98px;
+    align-items: end;
+  }
+  .hm-wcol {
+    display: flex;
+    align-items: flex-end;
+    justify-content: center;
+    height: 100%;
+  }
+  .hm-wbar {
+    width: 8px;
+    min-height: 6px;
+    border-radius: 999px;
+    background: var(--hm-0);
+    transition: opacity 0.12s ease;
+  }
+  .hm-wbar:hover { opacity: 0.85; }
+  .hm-wbar.lv-1 { background: var(--hm-1); }
+  .hm-wbar.lv-2 { background: var(--hm-2); }
+  .hm-wbar.lv-3 { background: var(--hm-3); }
+  .hm-wbar.lv-4 { background: var(--hm-4); }
+  .hm-months {
+    position: relative;
+    height: 16px;
+    font-size: 11px;
+    color: var(--muted);
+  }
+  .hm-month-lbl {
+    position: absolute;
+    top: 0;
+    white-space: nowrap;
+  }
+  .hm-meta {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+    font-size: 11px;
+    color: var(--muted);
+    min-height: 16px;
+  }
+  .hm-scale {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    flex-shrink: 0;
+  }
+  .hm-scale .hm-dot { width: 8px; height: 8px; }
+  .hm-scale .hm-dot:hover { transform: none; }
   .banner {
     background: rgba(239, 68, 68, 0.12);
     border: 1px solid var(--danger);
@@ -268,7 +435,10 @@ export function renderMonitorHtml(viewMode = 'aux') {
   <div class="header">
     <div class="title-row">
       <span id="statusDot" class="dot"></span>
-      <span>Context Monitor</span>
+      <div class="tabs" role="tablist">
+        <button id="tabLive" class="tab-btn active" type="button" role="tab">实时监控</button>
+        <button id="tabStats" class="tab-btn" type="button" role="tab">Token 统计</button>
+      </div>
     </div>
     <div class="actions">
       <button id="toggleBtn" type="button">暂停</button>
@@ -276,11 +446,12 @@ export function renderMonitorHtml(viewMode = 'aux') {
     </div>
   </div>
 
+  <div id="errorBanner" class="banner"></div>
+
+  <div id="panelLive" class="tab-panel active">
   <select id="convSelect" aria-label="Select conversation">
     <option value="">自动追踪当前活跃对话</option>
   </select>
-
-  <div id="errorBanner" class="banner"></div>
 
   <div class="grid">
     <section class="card span-2">
@@ -339,6 +510,60 @@ export function renderMonitorHtml(viewMode = 'aux') {
       <div id="quotaList" class="quota-list"></div>
     </section>
   </div>
+  </div>
+
+  <div id="panelStats" class="tab-panel">
+    <section class="kpi-strip">
+      <div class="kpi-item">
+        <div id="kpiTotalTokens" class="kpi-val">—</div>
+        <div class="kpi-label">累计 Token 数</div>
+      </div>
+      <div class="kpi-item">
+        <div id="kpiPeakTokens" class="kpi-val">—</div>
+        <div class="kpi-label">Token 使用峰值</div>
+      </div>
+      <div class="kpi-item">
+        <div id="kpiLongestTask" class="kpi-val">—</div>
+        <div class="kpi-label">最长任务用时</div>
+      </div>
+      <div class="kpi-item">
+        <div id="kpiLongestStreak" class="kpi-val">—</div>
+        <div class="kpi-label">最长连续天数</div>
+      </div>
+      <div class="kpi-item">
+        <div id="kpiCurrentStreak" class="kpi-val">—</div>
+        <div class="kpi-label">当前连续天数</div>
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="card-head">
+        <span style="font-weight:600;font-size:13px;">Token 活动</span>
+        <div class="mode-switch">
+          <button id="modeDaily" class="mode-btn active" type="button">每天</button>
+          <button id="modeWeekly" class="mode-btn" type="button">每周</button>
+        </div>
+      </div>
+      <div id="hmScroll" class="hm-scroll">
+        <div class="hm-inner">
+          <div id="hmCanvas"></div>
+          <div id="hmMonths" class="hm-months"></div>
+        </div>
+      </div>
+      <div class="hm-meta">
+        <span id="hmHoverInfo">悬停圆点查看当日详情</span>
+        <span class="hm-scale">
+          <span>少</span>
+          <span class="hm-dot"></span>
+          <span class="hm-dot lv-1"></span>
+          <span class="hm-dot lv-2"></span>
+          <span class="hm-dot lv-3"></span>
+          <span class="hm-dot lv-4"></span>
+          <span>多</span>
+        </span>
+      </div>
+    </section>
+  </div>
 
   <div class="footer">
     <span>100% 本地回环 · 零外网</span>
@@ -356,6 +581,9 @@ export function renderMonitorHtml(viewMode = 'aux') {
   let hostConversationId = '';
   let paused = false;
   let timer = null;
+  let activeTab = 'live';
+  let heatmapMode = 'daily';
+  let lastStatsData = null;
 
   function readInitialHostConversationId() {
     if (sidecarApi && typeof sidecarApi.conversationId === 'string' && sidecarApi.conversationId.trim()) {
@@ -651,6 +879,167 @@ export function renderMonitorHtml(viewMode = 'aux') {
     el('updatedAt').textContent = '更新于 ' + new Date(data.timestamp).toLocaleTimeString();
   }
 
+  function fmtCnTokens(n) {
+    if (typeof n !== 'number' || !Number.isFinite(n)) return '—';
+    if (n >= 100_000_000) {
+      const v = n / 100_000_000;
+      return (v >= 100 ? Math.round(v) : v.toFixed(1).replace(/\.0$/, '')) + '亿';
+    }
+    if (n >= 10_000) {
+      const v = n / 10_000;
+      return (v >= 100 ? Math.round(v) : v.toFixed(1).replace(/\.0$/, '')) + '万';
+    }
+    return String(Math.round(n));
+  }
+
+  function fmtDurationCn(sec) {
+    if (typeof sec !== 'number' || !Number.isFinite(sec) || sec <= 0) return '0 分';
+    const totalMin = Math.floor(sec / 60);
+    const hrs = Math.floor(totalMin / 60);
+    const mins = totalMin % 60;
+    if (hrs > 0) return hrs + ' 小时 ' + mins + ' 分';
+    if (totalMin > 0) return totalMin + ' 分';
+    return Math.max(1, Math.round(sec)) + ' 秒';
+  }
+
+  function renderHeatmap(heatmap) {
+    const canvas = el('hmCanvas');
+    const monthsEl = el('hmMonths');
+    const hoverEl = el('hmHoverInfo');
+    while (canvas.firstChild) canvas.removeChild(canvas.firstChild);
+    while (monthsEl.firstChild) monthsEl.removeChild(monthsEl.firstChild);
+
+    if (!heatmap) return;
+
+    const colPitch = 14.5; // 11px col + 3.5px gap
+    const weeksCount = (heatmap.weeks || []).length;
+    monthsEl.style.width = (weeksCount * colPitch) + 'px';
+
+    for (const m of (heatmap.monthLabels || [])) {
+      const lbl = document.createElement('span');
+      lbl.className = 'hm-month-lbl';
+      lbl.style.left = (m.weekIndex * colPitch) + 'px';
+      lbl.textContent = m.label;
+      monthsEl.appendChild(lbl);
+    }
+
+    if (heatmapMode === 'daily') {
+      hoverEl.textContent = '悬停圆点查看当日详情';
+      const grid = document.createElement('div');
+      grid.className = 'hm-grid';
+
+      for (const w of (heatmap.weeks || [])) {
+        for (const d of (w.days || [])) {
+          const dot = document.createElement('div');
+          if (d.level < 0) {
+            dot.className = 'hm-dot lv-future';
+          } else {
+            dot.className = 'hm-dot' + (d.level > 0 ? ' lv-' + d.level : '');
+            const tip = d.date + ' · ' + fmtCnTokens(d.tokens) + ' tokens';
+            dot.title = tip;
+            dot.addEventListener('mouseenter', () => {
+              hoverEl.textContent = d.tokens > 0
+                ? d.date + ' · 总计 ' + fmtCnTokens(d.tokens) + '（输入 ' + fmtTokens(d.inputTokens) + ' / 缓存 ' + fmtTokens(d.cacheReadTokens) + ' / 输出 ' + fmtTokens(d.outputTokens) + '）'
+                : d.date + ' · 无使用记录';
+            });
+          }
+          grid.appendChild(dot);
+        }
+      }
+      canvas.appendChild(grid);
+    } else {
+      hoverEl.textContent = '悬停柱条查看当周详情';
+      const wrap = document.createElement('div');
+      wrap.className = 'hm-weekly';
+      const peakW = heatmap.peakWeeklyTokens || 0;
+
+      for (const w of (heatmap.weeklySeries || [])) {
+        const col = document.createElement('div');
+        col.className = 'hm-wcol';
+        const bar = document.createElement('div');
+        bar.className = 'hm-wbar' + (w.level > 0 ? ' lv-' + w.level : '');
+        const pct = peakW > 0 && w.totalTokens > 0
+          ? Math.max(12, Math.round((w.totalTokens / peakW) * 100))
+          : 7;
+        bar.style.height = pct + '%';
+        const rangeStr = w.startDate + ' ~ ' + w.endDate;
+        bar.title = rangeStr + ' · ' + fmtCnTokens(w.totalTokens) + ' tokens';
+        bar.addEventListener('mouseenter', () => {
+          hoverEl.textContent = w.totalTokens > 0
+            ? rangeStr + ' · 总计 ' + fmtCnTokens(w.totalTokens) + '（活跃 ' + w.activeDays + ' 天）'
+            : rangeStr + ' · 无使用记录';
+        });
+        col.appendChild(bar);
+        wrap.appendChild(col);
+      }
+      canvas.appendChild(wrap);
+    }
+
+    const scrollEl = el('hmScroll');
+    if (scrollEl) {
+      scrollEl.scrollLeft = scrollEl.scrollWidth;
+    }
+  }
+
+  function renderStats(data) {
+    if (!data || !data.ok || !data.summary) {
+      const banner = el('errorBanner');
+      banner.style.display = 'block';
+      banner.textContent = '统计读取失败: ' + (data?.error || 'Unknown error');
+      return;
+    }
+    lastStatsData = data;
+    const s = data.summary;
+    el('kpiTotalTokens').textContent = fmtCnTokens(s.totalTokens);
+    el('kpiPeakTokens').textContent = fmtCnTokens(s.peakDailyTokens);
+    el('kpiLongestTask').textContent = fmtDurationCn(s.longestTaskDurationSec);
+    el('kpiLongestStreak').textContent = s.longestStreakDays + ' 天';
+    el('kpiCurrentStreak').textContent = s.currentStreakDays + ' 天';
+    renderHeatmap(data.heatmap);
+    el('updatedAt').textContent = '统计于 ' + new Date(data.timestamp).toLocaleTimeString();
+  }
+
+  async function pollStats(force) {
+    try {
+      const q = force ? '?force=1' : '';
+      const res = await fetch('/api/stats' + q, { cache: 'no-store' });
+      const data = await res.json();
+      renderStats(data);
+    } catch (err) {
+      renderStats({ ok: false, error: err?.message || 'Network error' });
+    }
+  }
+
+  function switchTab(nextTab) {
+    activeTab = nextTab;
+    el('tabLive').classList.toggle('active', nextTab === 'live');
+    el('tabStats').classList.toggle('active', nextTab === 'stats');
+    el('panelLive').classList.toggle('active', nextTab === 'live');
+    el('panelStats').classList.toggle('active', nextTab === 'stats');
+    if (nextTab === 'stats') {
+      pollStats(false);
+    } else {
+      poll();
+    }
+  }
+
+  el('tabLive').addEventListener('click', () => switchTab('live'));
+  el('tabStats').addEventListener('click', () => switchTab('stats'));
+
+  el('modeDaily').addEventListener('click', () => {
+    heatmapMode = 'daily';
+    el('modeDaily').classList.add('active');
+    el('modeWeekly').classList.remove('active');
+    if (lastStatsData?.heatmap) renderHeatmap(lastStatsData.heatmap);
+  });
+
+  el('modeWeekly').addEventListener('click', () => {
+    heatmapMode = 'weekly';
+    el('modeWeekly').classList.add('active');
+    el('modeDaily').classList.remove('active');
+    if (lastStatsData?.heatmap) renderHeatmap(lastStatsData.heatmap);
+  });
+
   async function poll() {
     try {
       refreshHostConversationId();
@@ -676,7 +1065,13 @@ export function renderMonitorHtml(viewMode = 'aux') {
     poll();
   });
 
-  el('refreshBtn').addEventListener('click', () => poll());
+  el('refreshBtn').addEventListener('click', () => {
+    if (activeTab === 'stats') {
+      pollStats(true);
+    } else {
+      poll();
+    }
+  });
 
   el('toggleBtn').addEventListener('click', () => {
     paused = !paused;
