@@ -367,28 +367,31 @@ export function renderMonitorHtml(viewMode = 'aux') {
   .hm-scroll::-webkit-scrollbar-track { background: transparent; }
   .hm-scroll::-webkit-scrollbar-thumb { background: var(--border); border-radius: 999px; }
   .hm-inner {
-    display: inline-flex;
+    display: flex;
     flex-direction: column;
     gap: 8px;
-    min-width: 100%;
+    min-width: 780px;
+    width: 100%;
   }
   .hm-grid {
     display: grid;
     grid-auto-flow: column;
-    grid-template-rows: repeat(7, 11px);
-    grid-auto-columns: 11px;
-    gap: 3.5px;
+    grid-template-rows: repeat(7, 1fr);
+    grid-template-columns: repeat(53, minmax(12px, 1fr));
+    gap: 4px;
     align-items: center;
     justify-items: center;
+    width: 100%;
   }
   .hm-dot {
-    width: 10px;
-    height: 10px;
+    width: 100%;
+    max-width: 15px;
+    aspect-ratio: 1 / 1;
     border-radius: 50%;
     background: var(--hm-0);
     transition: transform 0.12s ease;
   }
-  .hm-dot:hover { transform: scale(1.25); }
+  .hm-dot:hover { transform: scale(1.22); }
   .hm-dot.lv-1 { background: var(--hm-1); }
   .hm-dot.lv-2 { background: var(--hm-2); }
   .hm-dot.lv-3 { background: var(--hm-3); }
@@ -397,20 +400,23 @@ export function renderMonitorHtml(viewMode = 'aux') {
   .hm-weekly {
     display: grid;
     grid-auto-flow: column;
-    grid-auto-columns: 11px;
-    gap: 3.5px;
-    height: 98px;
+    grid-template-columns: repeat(53, minmax(12px, 1fr));
+    gap: 4px;
+    height: 128px;
     align-items: end;
+    width: 100%;
   }
   .hm-wcol {
     display: flex;
     align-items: flex-end;
     justify-content: center;
     height: 100%;
+    width: 100%;
   }
   .hm-wbar {
-    width: 8px;
-    min-height: 6px;
+    width: 70%;
+    max-width: 11px;
+    min-height: 7px;
     border-radius: 999px;
     background: var(--hm-0);
     transition: opacity 0.12s ease;
@@ -976,14 +982,13 @@ export function renderMonitorHtml(viewMode = 'aux') {
 
     if (!heatmap) return;
 
-    const colPitch = 14.5; // 11px col + 3.5px gap
-    const weeksCount = (heatmap.weeks || []).length;
-    monthsEl.style.width = (weeksCount * colPitch) + 'px';
+    const weeksCount = (heatmap.weeks || []).length || 53;
+    monthsEl.style.width = '100%';
 
     for (const m of (heatmap.monthLabels || [])) {
       const lbl = document.createElement('span');
       lbl.className = 'hm-month-lbl';
-      lbl.style.left = (m.weekIndex * colPitch) + 'px';
+      lbl.style.left = ((m.weekIndex / weeksCount) * 100).toFixed(2) + '%';
       lbl.textContent = m.label;
       monthsEl.appendChild(lbl);
     }
