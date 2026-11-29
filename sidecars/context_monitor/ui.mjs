@@ -647,6 +647,11 @@ export function renderMonitorHtml(viewMode = 'aux') {
           <div id="cacheReadSub" class="kv-sub">Cache Read: —</div>
         </div>
         <div class="kv">
+          <div class="kv-label">响应耗时</div>
+          <div id="latencyVal" class="kv-val">—</div>
+          <div class="kv-sub">TTFT / Stream</div>
+        </div>
+        <div class="kv">
           <div class="kv-label">本轮新输入</div>
           <div id="turnInputVal" class="kv-val">—</div>
           <div class="kv-sub">未命中缓存部分</div>
@@ -655,11 +660,6 @@ export function renderMonitorHtml(viewMode = 'aux') {
           <div class="kv-label">本轮输出</div>
           <div id="turnOutputVal" class="kv-val">—</div>
           <div id="turnThinkSub" class="kv-sub">Thinking: —</div>
-        </div>
-        <div class="kv">
-          <div class="kv-label">响应耗时</div>
-          <div id="latencyVal" class="kv-val">—</div>
-          <div class="kv-sub">TTFT / Stream</div>
         </div>
         <div class="kv span-2">
           <div class="kv-label">本轮速度</div>
@@ -676,14 +676,14 @@ export function renderMonitorHtml(viewMode = 'aux') {
       </div>
       <div class="kv-grid">
         <div class="kv">
-          <div class="kv-label">累计总 Token</div>
-          <div id="sessionTotalVal" class="kv-val">—</div>
-          <div class="kv-sub">含缓存读取</div>
-        </div>
-        <div class="kv">
           <div class="kv-label">累计缓存命中率</div>
           <div id="sessionCacheHitVal" class="kv-val">—</div>
           <div id="sessionCacheReadSub" class="kv-sub">Cache Read: —</div>
+        </div>
+        <div class="kv">
+          <div class="kv-label">累计总 Token</div>
+          <div id="sessionTotalVal" class="kv-val">—</div>
+          <div class="kv-sub">含缓存读取</div>
         </div>
         <div class="kv">
           <div class="kv-label">累计新输入</div>
