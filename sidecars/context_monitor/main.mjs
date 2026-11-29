@@ -45,7 +45,8 @@ async function startSidecarMode() {
   }), 'GET');
 
   app.api('/api/snapshot', async (data) => {
-    const cascadeId = typeof data?.cascadeId === 'string' ? data.cascadeId : '';
+    const rawId = Array.isArray(data?.cascadeId) ? data.cascadeId[0] : data?.cascadeId;
+    const cascadeId = typeof rawId === 'string' ? rawId.trim() : '';
     const snap = await getTelemetrySnapshot(cascadeId);
     return new Response(JSON.stringify(snap), {
       contentType: 'application/json; charset=utf-8',

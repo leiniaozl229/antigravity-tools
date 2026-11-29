@@ -344,10 +344,68 @@ export function renderMonitorHtml(viewMode = 'aux') {
 (function() {
   const PALETTE = ['#38bdf8', '#a78bfa', '#34d399', '#fbbf24', '#fb7185', '#94a3b8', '#f97316'];
   const el = (id) => document.getElementById(id);
+  const sidecarApi = (typeof window.sidecar === 'object' && window.sidecar !== null) ? window.sidecar : null;
 
-  let selectedId = '';
+  let manualSelectedId = '';
+  let hostConversationId = '';
   let paused = false;
   let timer = null;
+
+  function readInitialHostConversationId() {
+    if (sidecarApi && typeof sidecarApi.conversationId === 'string' && sidecarApi.conversationId.trim()) {
+      return sidecarApi.conversationId.trim();
+    }
+    try {
+      const params = new URLSearchParams(window.location.search || '');
+      const fromUrl = params.get('conversationId') || params.get('cascadeId') || '';
+      if (fromUrl.trim()) return fromUrl.trim();
+    } catch (_) { /* ignore */ }
+    return '';
+  }
+
+  function refreshHostConversationId() {
+    if (sidecarApi && typeof sidecarApi.conversationId === 'string') {
+      const next = sidecarApi.conversationId.trim();
+      if (next && next !== hostConversationId) {
+        hostConversationId = next;
+        manualSelectedId = '';
+        return true;
+      }
+    }
+    return false;
+  }
+
+  hostConversationId = readInitialHostConversationId();
+
+  if (sidecarApi && typeof sidecarApi.onConversationChange === 'function') {
+    sidecarApi.onConversationChange((next) => {
+      const nextId = typeof next === 'string'
+        ? next.trim()
+        : (next && typeof next === 'object' && typeof next.conversationId === 'string'
+            ? next.conversationId.trim()
+            : '');
+      if (nextId && nextId !== hostConversationId) {
+        hostConversationId = nextId;
+        manualSelectedId = '';
+        poll();
+      }
+    });
+  }
+
+  window.addEventListener('message', (event) => {
+    if (!event || !event.data || typeof event.data !== 'object') return;
+    const d = event.data;
+    if (d.type === 'conversation-change' || d.type === 'active-conversation-change') {
+      const cid = typeof d.conversationId === 'string'
+        ? d.conversationId.trim()
+        : (d.payload && typeof d.payload.conversationId === 'string' ? d.payload.conversationId.trim() : '');
+      if (cid && cid !== hostConversationId) {
+        hostConversationId = cid;
+        manualSelectedId = '';
+        poll();
+      }
+    }
+  });
 
   function fmtTokens(n) {
     if (typeof n !== 'number' || !Number.isFinite(n)) return '—';
@@ -382,15 +440,15 @@ export function renderMonitorHtml(viewMode = 'aux') {
 
   function renderConversations(list, activeId) {
     const sel = el('convSelect');
-    const prev = selectedId;
+    const prev = manualSelectedId;
     while (sel.firstChild) sel.removeChild(sel.firstChild);
 
     const autoOpt = document.createElement('option');
     autoOpt.value = '';
     const activeObj = list.find((c) => c.id === activeId);
     autoOpt.textContent = activeObj
-      ? '自动追踪: ' + activeObj.summary
-      : '自动追踪当前活跃对话';
+      ? '跟随当前对话: ' + activeObj.summary
+      : (activeId ? '跟随当前对话: ' + activeId.slice(0, 8) : '跟随当前对话');
     sel.appendChild(autoOpt);
 
     for (const c of list) {
@@ -543,7 +601,9 @@ export function renderMonitorHtml(viewMode = 'aux') {
 
   async function poll() {
     try {
-      const q = selectedId ? '?cascadeId=' + encodeURIComponent(selectedId) : '';
+      refreshHostConversationId();
+      const targetId = manualSelectedId || hostConversationId;
+      const q = targetId ? '?cascadeId=' + encodeURIComponent(targetId) : '';
       const res = await fetch('/api/snapshot' + q, { cache: 'no-store' });
       const data = await res.json();
       renderSnapshot(data);
@@ -560,7 +620,7 @@ export function renderMonitorHtml(viewMode = 'aux') {
   }
 
   el('convSelect').addEventListener('change', (ev) => {
-    selectedId = ev.target.value || '';
+    manualSelectedId = ev.target.value || '';
     poll();
   });
 
@@ -571,6 +631,10 @@ export function renderMonitorHtml(viewMode = 'aux') {
     el('toggleBtn').textContent = paused ? '恢复' : '暂停';
     el('statusDot').className = paused ? 'dot paused' : 'dot';
     if (!paused) poll();
+  });
+
+  window.addEventListener('focus', () => {
+    if (refreshHostConversationId() || (!document.hidden && !paused)) poll();
   });
 
   document.addEventListener('visibilitychange', () => {

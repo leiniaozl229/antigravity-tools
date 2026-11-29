@@ -230,8 +230,8 @@ export async function getTelemetrySnapshot(requestedCascadeId = '') {
       trajRes.status === 'fulfilled' ? extractConversations(trajRes.value) : [];
 
     let activeId = '';
-    if (requestedCascadeId && conversations.some((c) => c.id === requestedCascadeId)) {
-      activeId = requestedCascadeId;
+    if (requestedCascadeId && typeof requestedCascadeId === 'string' && requestedCascadeId.trim()) {
+      activeId = requestedCascadeId.trim();
     } else {
       const running = conversations.find((c) => c.status === 'CASCADE_RUN_STATUS_RUNNING');
       activeId = running?.id || conversations[0]?.id || '';
