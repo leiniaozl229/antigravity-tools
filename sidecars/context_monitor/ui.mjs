@@ -444,7 +444,26 @@ export function renderMonitorHtml(viewMode = 'aux') {
     gap: 8px;
     min-width: 780px;
     width: 100%;
+    padding: 4px 4px 0 4px;
   }
+  .hm-tooltip {
+    position: fixed;
+    z-index: 9999;
+    pointer-events: none;
+    background: var(--card);
+    color: var(--text);
+    border: 1px solid var(--border);
+    border-radius: 7px;
+    padding: 5px 9px;
+    font-size: 11px;
+    line-height: 1.35;
+    white-space: nowrap;
+    box-shadow: 0 6px 18px rgba(0, 0, 0, 0.32);
+    opacity: 0;
+    transition: opacity 0.08s ease;
+    font-variant-numeric: tabular-nums;
+  }
+  .hm-tooltip.show { opacity: 1; }
   .hm-grid {
     display: grid;
     grid-auto-flow: column;
@@ -763,6 +782,7 @@ export function renderMonitorHtml(viewMode = 'aux') {
     <span id="updatedAt">等待数据…</span>
   </div>
 </div>
+<div id="hmTooltip" class="hm-tooltip"></div>
 
 <script>
 (function() {
@@ -1229,10 +1249,32 @@ export function renderMonitorHtml(viewMode = 'aux') {
     return Math.max(1, Math.round(sec)) + ' 秒';
   }
 
+  function showHmTooltip(targetEl, text) {
+    const tip = el('hmTooltip');
+    if (!tip || !targetEl) return;
+    tip.textContent = text;
+    tip.classList.add('show');
+    const rect = targetEl.getBoundingClientRect();
+    const tw = tip.offsetWidth;
+    const th = tip.offsetHeight;
+    let left = rect.left + rect.width / 2 - tw / 2;
+    left = Math.max(8, Math.min(window.innerWidth - tw - 8, left));
+    let top = rect.top - th - 8;
+    if (top < 8) top = rect.bottom + 8;
+    tip.style.left = Math.round(left) + 'px';
+    tip.style.top = Math.round(top) + 'px';
+  }
+
+  function hideHmTooltip() {
+    const tip = el('hmTooltip');
+    if (tip) tip.classList.remove('show');
+  }
+
   function renderHeatmap(heatmap) {
     const canvas = el('hmCanvas');
     const monthsEl = el('hmMonths');
     const hoverEl = el('hmHoverInfo');
+    hideHmTooltip();
     while (canvas.firstChild) canvas.removeChild(canvas.firstChild);
     while (monthsEl.firstChild) monthsEl.removeChild(monthsEl.firstChild);
 
@@ -1261,13 +1303,16 @@ export function renderMonitorHtml(viewMode = 'aux') {
             dot.className = 'hm-dot lv-future';
           } else {
             dot.className = 'hm-dot' + (d.level > 0 ? ' lv-' + d.level : '');
-            const tip = d.date + ' · ' + fmtCnTokens(d.tokens) + ' tokens';
-            dot.title = tip;
+            const tip = d.tokens > 0
+              ? d.date + ' · ' + fmtCnTokens(d.tokens) + ' tokens'
+              : d.date + ' · 无使用记录';
             dot.addEventListener('mouseenter', () => {
+              showHmTooltip(dot, tip);
               hoverEl.textContent = d.tokens > 0
                 ? d.date + ' · 总计 ' + fmtCnTokens(d.tokens) + '（输入 ' + fmtTokens(d.inputTokens) + ' / 缓存 ' + fmtTokens(d.cacheReadTokens) + ' / 输出 ' + fmtTokens(d.outputTokens) + '）'
                 : d.date + ' · 无使用记录';
             });
+            dot.addEventListener('mouseleave', hideHmTooltip);
           }
           grid.appendChild(dot);
         }
@@ -1289,12 +1334,16 @@ export function renderMonitorHtml(viewMode = 'aux') {
           : 7;
         bar.style.height = pct + '%';
         const rangeStr = w.startDate + ' ~ ' + w.endDate;
-        bar.title = rangeStr + ' · ' + fmtCnTokens(w.totalTokens) + ' tokens';
+        const tip = w.totalTokens > 0
+          ? rangeStr + ' · ' + fmtCnTokens(w.totalTokens) + ' tokens'
+          : rangeStr + ' · 无使用记录';
         bar.addEventListener('mouseenter', () => {
+          showHmTooltip(bar, tip);
           hoverEl.textContent = w.totalTokens > 0
             ? rangeStr + ' · 总计 ' + fmtCnTokens(w.totalTokens) + '（活跃 ' + w.activeDays + ' 天）'
             : rangeStr + ' · 无使用记录';
         });
+        bar.addEventListener('mouseleave', hideHmTooltip);
         col.appendChild(bar);
         wrap.appendChild(col);
       }
@@ -1304,6 +1353,7 @@ export function renderMonitorHtml(viewMode = 'aux') {
     const scrollEl = el('hmScroll');
     if (scrollEl) {
       scrollEl.scrollLeft = scrollEl.scrollWidth;
+      scrollEl.onscroll = hideHmTooltip;
     }
   }
 
