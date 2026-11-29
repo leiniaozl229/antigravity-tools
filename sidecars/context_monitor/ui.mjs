@@ -207,7 +207,7 @@ export function renderMonitorHtml(viewMode = 'aux') {
   }
   .bd-row {
     display: grid;
-    grid-template-columns: minmax(115px, 1.3fr) minmax(56px, 1fr) auto;
+    grid-template-columns: minmax(125px, 165px) 1fr 104px;
     align-items: center;
     gap: 10px;
     font-size: 12px;

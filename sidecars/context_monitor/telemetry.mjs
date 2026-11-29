@@ -151,6 +151,17 @@ const GROUP_LABEL_MAP = {
   'Mcp Tools': 'MCP 工具',
 };
 
+function formatChatChildLabel(rawName) {
+  const m = /^(\d+)\s*:\s*([A-Z_]+)$/i.exec(String(rawName || '').trim());
+  if (!m) return String(rawName || 'item');
+  const stepNum = m[1];
+  const kind = m[2].toUpperCase();
+  if (kind === 'USER_INPUT') return `第 ${stepNum} 步 · 用户消息`;
+  if (kind === 'PLANNER_RESPONSE') return `第 ${stepNum} 步 · 模型回复`;
+  if (kind === 'GENERIC') return `第 ${stepNum} 步 · 工具调用/返回`;
+  return `第 ${stepNum} 步 · ${kind}`;
+}
+
 function buildDetailedBreakdown(rawGroups) {
   const rows = [];
 
@@ -175,13 +186,13 @@ function buildDetailedBreakdown(rawGroups) {
           const cname = String(ch?.name || '');
           if (/USER_INPUT/i.test(cname)) {
             buckets.user.tokens += t;
-            buckets.user.children.push({ name: cname, tokens: t });
+            buckets.user.children.push({ name: formatChatChildLabel(cname), tokens: t });
           } else if (/PLANNER_RESPONSE/i.test(cname)) {
             buckets.model.tokens += t;
-            buckets.model.children.push({ name: cname, tokens: t });
+            buckets.model.children.push({ name: formatChatChildLabel(cname), tokens: t });
           } else {
             buckets.tool.tokens += t;
-            buckets.tool.children.push({ name: cname, tokens: t });
+            buckets.tool.children.push({ name: formatChatChildLabel(cname), tokens: t });
           }
         }
 
