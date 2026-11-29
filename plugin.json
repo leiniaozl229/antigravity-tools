@@ -1,0 +1,15 @@
+{
+  "$schema": "https://antigravity.google/schemas/v1/plugin.json",
+  "name": "my-context-monitor",
+  "displayName": "My Context Monitor",
+  "version": "0.1.0",
+  "description": "Lightweight, local-only Antigravity context window, token breakdown, cache hit rate, and model quota monitor.",
+  "logo": "assets/logo.svg",
+  "license": "MIT",
+  "keywords": [
+    "context",
+    "tokens",
+    "quota",
+    "monitor"
+  ]
+}
