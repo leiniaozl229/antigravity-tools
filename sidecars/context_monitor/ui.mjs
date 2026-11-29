@@ -179,20 +179,12 @@ export function renderMonitorHtml(viewMode = 'aux') {
     border-radius: 999px;
     overflow: hidden;
     display: flex;
+    gap: 1px;
   }
-  .bar-fill {
+  .bar-seg {
     height: 100%;
+    min-width: 2px;
     transition: width 0.25s ease;
-    border-radius: 999px;
-  }
-  .stack-track {
-    width: 100%;
-    height: 6px;
-    background: var(--track);
-    border-radius: 999px;
-    overflow: hidden;
-    display: flex;
-    gap: 1.5px;
   }
   .breakdown-list {
     display: flex;
@@ -639,10 +631,7 @@ export function renderMonitorHtml(viewMode = 'aux') {
           <div id="ctxRemain" class="sub">剩余 —</div>
         </div>
       </div>
-      <div class="bar-track">
-        <div id="ctxBar" class="bar-fill" style="width:0%;background:var(--accent)"></div>
-      </div>
-      <div id="breakdownBar" class="stack-track"></div>
+      <div id="breakdownBar" class="bar-track"></div>
       <div id="breakdownLegend" class="breakdown-list"></div>
     </section>
 
@@ -909,24 +898,37 @@ export function renderMonitorHtml(viewMode = 'aux') {
     sel.value = prev;
   }
 
-  function renderBreakdown(groups, usedTotal, maxTokens) {
+  function renderBreakdown(groups, usedTotal, maxTokens, usagePct) {
     const bar = el('breakdownBar');
     const list = el('breakdownLegend');
     while (bar.firstChild) bar.removeChild(bar.firstChild);
     while (list.firstChild) list.removeChild(list.firstChild);
 
-    if (!Array.isArray(groups) || groups.length === 0 || !usedTotal) return;
-    const denom = maxTokens > 0 ? maxTokens : usedTotal;
+    if (!usedTotal || maxTokens <= 0) return;
+
+    if (!Array.isArray(groups) || groups.length === 0) {
+      const pct = Math.min(100, Math.max(0, usagePct || (usedTotal / maxTokens) * 100));
+      const fallbackSeg = document.createElement('div');
+      fallbackSeg.className = 'bar-seg';
+      fallbackSeg.style.width = pct.toFixed(2) + '%';
+      fallbackSeg.style.background = barColor(pct);
+      bar.appendChild(fallbackSeg);
+      return;
+    }
+
+    const denom = maxTokens;
 
     groups.forEach((g, idx) => {
       const color = PALETTE[idx % PALETTE.length];
-      const segPct = Math.max(0.5, (g.tokens / usedTotal) * 100);
       const winPct = (g.tokens / denom) * 100;
 
       const seg = document.createElement('div');
-      seg.style.width = segPct + '%';
+      seg.className = 'bar-seg';
+      seg.style.width = Math.min(100, winPct).toFixed(3) + '%';
       seg.style.background = color;
-      seg.title = g.name + ': ' + fmtTokens(g.tokens) + ' (' + winPct.toFixed(1) + '%)';
+      const tipText = g.name + ' · ' + fmtTokens(g.tokens) + ' (' + winPct.toFixed(1) + '%)';
+      seg.addEventListener('mouseenter', () => showHmTooltip(seg, tipText));
+      seg.addEventListener('mouseleave', hideHmTooltip);
       bar.appendChild(seg);
 
       const hasChildren = Array.isArray(g.children) && g.children.length > 0;
@@ -1158,15 +1160,12 @@ export function renderMonitorHtml(viewMode = 'aux') {
       el('ctxPct').style.color = barColor(pct);
       el('ctxUsedMax').textContent = fmtTokens(ctx.usedTokens) + ' / ' + fmtTokens(ctx.maxTokens);
       el('ctxRemain').textContent = '剩余 ' + fmtTokens(ctx.remainingTokens) + ' tokens';
-      el('ctxBar').style.width = Math.min(100, pct).toFixed(1) + '%';
-      el('ctxBar').style.background = barColor(pct);
-      renderBreakdown(ctx.breakdown, ctx.usedTokens, ctx.maxTokens);
+      renderBreakdown(ctx.breakdown, ctx.usedTokens, ctx.maxTokens, pct);
     } else {
       el('ctxPct').textContent = '—%';
       el('ctxUsedMax').textContent = '暂无上下文数据';
       el('ctxRemain').textContent = '发送一条消息后自动显示';
-      el('ctxBar').style.width = '0%';
-      renderBreakdown([], 0, 0);
+      renderBreakdown([], 0, 0, 0);
     }
 
     const turn = data.latestTurn;
