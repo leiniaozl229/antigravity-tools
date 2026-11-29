@@ -86,26 +86,60 @@ function parseDurationSec(raw) {
   return 0;
 }
 
-function summarizeTrajectoryMetadata(metaResp, createdTime, lastModifiedTime) {
+function resolveEntryDayKey(entry, steps, fallbackDayKey) {
+  if (Array.isArray(steps) && steps.length > 0) {
+    const indices = Array.isArray(entry?.stepIndices) ? entry.stepIndices : [];
+    for (const idx of indices) {
+      const meta = steps[idx]?.metadata;
+      const iso = meta?.createdAt || meta?.startedAt || meta?.completedAt;
+      if (iso) {
+        const key = parseDayKeyFromIso(iso);
+        if (key) return key;
+      }
+    }
+  }
+  return fallbackDayKey;
+}
+
+function summarizeTrajectoryMetadata(metaResp, createdTime, lastModifiedTime, steps = null) {
   const list = Array.isArray(metaResp?.generatorMetadata)
     ? metaResp.generatorMetadata
     : [];
+
+  const createdDay = parseDayKeyFromIso(createdTime);
+  const modDay = parseDayKeyFromIso(lastModifiedTime);
+  const fallbackDayKey = createdDay || modDay || formatLocalDayKey(new Date());
 
   let inputTokens = 0;
   let cacheReadTokens = 0;
   let outputTokens = 0;
   let callCount = 0;
   let modelTimeSec = 0;
+  const dailyBuckets = {};
 
   for (const entry of list) {
     const cm = entry?.chatModel;
     if (!cm) continue;
     const u = cm.usage || {};
-    inputTokens += toNum(u.inputTokens);
-    cacheReadTokens += toNum(u.cacheReadTokens);
-    outputTokens += toNum(u.outputTokens);
+    const inp = toNum(u.inputTokens);
+    const cac = toNum(u.cacheReadTokens);
+    const out = toNum(u.outputTokens);
+    const tot = inp + cac + out;
+
+    inputTokens += inp;
+    cacheReadTokens += cac;
+    outputTokens += out;
     modelTimeSec += parseDurationSec(cm.timeToFirstToken) + parseDurationSec(cm.streamingDuration);
     callCount += 1;
+
+    const dayKey = resolveEntryDayKey(entry, steps, fallbackDayKey);
+    if (!dailyBuckets[dayKey]) {
+      dailyBuckets[dayKey] = { totalTokens: 0, inputTokens: 0, cacheReadTokens: 0, outputTokens: 0 };
+    }
+    dailyBuckets[dayKey].totalTokens += tot;
+    dailyBuckets[dayKey].inputTokens += inp;
+    dailyBuckets[dayKey].cacheReadTokens += cac;
+    dailyBuckets[dayKey].outputTokens += out;
   }
 
   let spanSec = 0;
@@ -120,7 +154,8 @@ function summarizeTrajectoryMetadata(metaResp, createdTime, lastModifiedTime) {
   return {
     createdTime: createdTime || '',
     lastModifiedTime: lastModifiedTime || '',
-    dayKey: parseDayKeyFromIso(lastModifiedTime || createdTime) || formatLocalDayKey(new Date()),
+    dayKey: fallbackDayKey,
+    dailyBuckets,
     durationSec: spanSec > 0 ? spanSec : Math.round(modelTimeSec),
     totalTokens: inputTokens + cacheReadTokens + outputTokens,
     inputTokens,
@@ -299,7 +334,7 @@ export async function getTokenStats(forceRefresh = false) {
       const prev = store.conversations[id];
       const mod = info?.lastModifiedTime || '';
       const created = info?.createdTime || '';
-      if (!prev || prev.lastModifiedTime !== mod || prev.totalTokens === undefined) {
+      if (!prev || prev.lastModifiedTime !== mod || prev.totalTokens === undefined || !prev.dailyBuckets) {
         toFetch.push({ id, created, mod });
       }
     }
@@ -308,12 +343,25 @@ export async function getTokenStats(forceRefresh = false) {
       let dirty = false;
       await mapWithConcurrency(toFetch, MAX_CONCURRENCY, async ({ id, created, mod }) => {
         try {
-          const metaResp = await callLsRpc(
+          const createdDay = parseDayKeyFromIso(created);
+          const modDay = parseDayKeyFromIso(mod);
+          const isCrossDay = Boolean(createdDay && modDay && createdDay !== modDay);
+
+          const metaPromise = callLsRpc(
             'GetCascadeTrajectoryGeneratorMetadata',
             { cascadeId: id },
             6000,
           );
-          store.conversations[id] = summarizeTrajectoryMetadata(metaResp, created, mod);
+          const trajPromise = isCrossDay
+            ? callLsRpc('GetCascadeTrajectory', { cascadeId: id }, 12000).catch(() => null)
+            : Promise.resolve(null);
+
+          const [metaResp, trajResp] = await Promise.all([metaPromise, trajPromise]);
+          const steps = Array.isArray(trajResp?.trajectory?.steps)
+            ? trajResp.trajectory.steps
+            : null;
+
+          store.conversations[id] = summarizeTrajectoryMetadata(metaResp, created, mod, steps);
           dirty = true;
         } catch {
           // Skip transient error for a single trajectory
@@ -338,15 +386,28 @@ export async function getTokenStats(forceRefresh = false) {
         longestTaskDurationSec = toNum(rec.durationSec);
       }
 
-      const key = rec.dayKey || parseDayKeyFromIso(rec.lastModifiedTime || rec.createdTime);
-      if (!key) continue;
-      if (!dailyMap[key]) {
-        dailyMap[key] = { totalTokens: 0, inputTokens: 0, cacheReadTokens: 0, outputTokens: 0 };
+      if (rec.dailyBuckets && typeof rec.dailyBuckets === 'object') {
+        for (const [key, b] of Object.entries(rec.dailyBuckets)) {
+          if (!key || !b) continue;
+          if (!dailyMap[key]) {
+            dailyMap[key] = { totalTokens: 0, inputTokens: 0, cacheReadTokens: 0, outputTokens: 0 };
+          }
+          dailyMap[key].totalTokens += toNum(b.totalTokens);
+          dailyMap[key].inputTokens += toNum(b.inputTokens);
+          dailyMap[key].cacheReadTokens += toNum(b.cacheReadTokens);
+          dailyMap[key].outputTokens += toNum(b.outputTokens);
+        }
+      } else {
+        const key = rec.dayKey || parseDayKeyFromIso(rec.lastModifiedTime || rec.createdTime);
+        if (!key) continue;
+        if (!dailyMap[key]) {
+          dailyMap[key] = { totalTokens: 0, inputTokens: 0, cacheReadTokens: 0, outputTokens: 0 };
+        }
+        dailyMap[key].totalTokens += t;
+        dailyMap[key].inputTokens += toNum(rec.inputTokens);
+        dailyMap[key].cacheReadTokens += toNum(rec.cacheReadTokens);
+        dailyMap[key].outputTokens += toNum(rec.outputTokens);
       }
-      dailyMap[key].totalTokens += t;
-      dailyMap[key].inputTokens += toNum(rec.inputTokens);
-      dailyMap[key].cacheReadTokens += toNum(rec.cacheReadTokens);
-      dailyMap[key].outputTokens += toNum(rec.outputTokens);
     }
 
     let peakDailyTokens = 0;
