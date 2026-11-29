@@ -686,6 +686,25 @@ export function renderMonitorHtml(viewMode = 'aux') {
 
     <section class="card span-2">
       <div class="card-head">
+        <span class="card-title">输出速度 (Output Speed)</span>
+        <span id="speedModelBadge" class="badge">—</span>
+      </div>
+      <div class="kv-grid">
+        <div class="kv">
+          <div class="kv-label">本轮速度</div>
+          <div id="turnSpeedVal" class="kv-val">—</div>
+          <div id="turnSpeedSub" class="kv-sub">输出 / 流式耗时</div>
+        </div>
+        <div class="kv">
+          <div class="kv-label">会话均速</div>
+          <div id="sessionSpeedVal" class="kv-val">—</div>
+          <div id="sessionSpeedSub" class="kv-sub">累计有效流式输出</div>
+        </div>
+      </div>
+    </section>
+
+    <section class="card span-2">
+      <div class="card-head">
         <span class="card-title">模型配额 (Quota)</span>
         <span id="planBadge" class="badge">—</span>
       </div>
@@ -1142,6 +1161,7 @@ export function renderMonitorHtml(viewMode = 'aux') {
     const tot = data.sessionTotals;
     el('modelBadge').textContent = turn?.model || '—';
     el('turnModelBadge').textContent = turn?.responseModel || turn?.model || '—';
+    el('speedModelBadge').textContent = turn?.model || '—';
     el('turnCountBadge').textContent = (tot?.callCount || 0) + ' 次调用';
     el('planBadge').textContent = data.planName || 'Local';
 
@@ -1151,13 +1171,21 @@ export function renderMonitorHtml(viewMode = 'aux') {
       el('cacheReadSub').textContent = 'Cache Read: ' + fmtTokens(turn.cacheReadTokens);
       el('turnInputVal').textContent = fmtTokens(turn.inputTokens);
       el('turnOutputVal').textContent = fmtTokens(turn.outputTokens);
-      const tpsTxt = typeof turn.tokensPerSec === 'number' && Number.isFinite(turn.tokensPerSec)
-        ? ' · ' + Math.round(turn.tokensPerSec) + ' tok/s'
-        : '';
-      el('turnThinkSub').textContent = 'Thinking: ' + fmtTokens(turn.thinkingTokens) + tpsTxt;
+      el('turnThinkSub').textContent = 'Thinking: ' + fmtTokens(turn.thinkingTokens);
       const ttft = turn.ttftSec !== null ? turn.ttftSec.toFixed(1) + 's' : '—';
       const stream = turn.streamingSec !== null ? turn.streamingSec.toFixed(1) + 's' : '—';
       el('latencyVal').textContent = ttft + ' / ' + stream;
+
+      if (typeof turn.tokensPerSec === 'number' && Number.isFinite(turn.tokensPerSec)) {
+        el('turnSpeedVal').textContent = Math.round(turn.tokensPerSec) + ' tok/s';
+        el('turnSpeedSub').textContent = fmtTokens(turn.outputTokens) + ' tok / ' + stream;
+      } else {
+        el('turnSpeedVal').textContent = '—';
+        el('turnSpeedSub').textContent = '本轮流式耗时过短';
+      }
+    } else {
+      el('turnSpeedVal').textContent = '—';
+      el('turnSpeedSub').textContent = '输出 / 流式耗时';
     }
 
     if (tot) {
@@ -1169,10 +1197,18 @@ export function renderMonitorHtml(viewMode = 'aux') {
       el('sessionCacheReadSub').textContent = 'Cache Read: ' + fmtTokens(tot.cacheReadTokens);
       el('sessionInputVal').textContent = fmtTokens(tot.inputTokens);
       el('sessionOutputVal').textContent = fmtTokens(tot.outputTokens);
-      const avgTpsTxt = typeof tot.avgTokensPerSec === 'number' && Number.isFinite(tot.avgTokensPerSec)
-        ? ' · 均速 ' + Math.round(tot.avgTokensPerSec) + ' tok/s'
-        : '';
-      el('sessionThinkSub').textContent = 'Thinking: ' + fmtTokens(tot.thinkingTokens) + avgTpsTxt;
+      el('sessionThinkSub').textContent = 'Thinking: ' + fmtTokens(tot.thinkingTokens);
+
+      if (typeof tot.avgTokensPerSec === 'number' && Number.isFinite(tot.avgTokensPerSec)) {
+        el('sessionSpeedVal').textContent = Math.round(tot.avgTokensPerSec) + ' tok/s';
+        el('sessionSpeedSub').textContent = '累计输出 ' + fmtTokens(tot.outputTokens) + ' tok';
+      } else {
+        el('sessionSpeedVal').textContent = '—';
+        el('sessionSpeedSub').textContent = '暂无有效流式统计';
+      }
+    } else {
+      el('sessionSpeedVal').textContent = '—';
+      el('sessionSpeedSub').textContent = '累计有效流式输出';
     }
 
     renderQuotas(data.quotaGroups || []);
