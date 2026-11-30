@@ -151,15 +151,20 @@ const GROUP_LABEL_MAP = {
   'Mcp Tools': 'MCP 工具',
 };
 
-function formatChatChildLabel(rawName) {
+function parseChatChildMeta(rawName) {
   const m = /^(\d+)\s*:\s*([A-Z_]+)$/i.exec(String(rawName || '').trim());
-  if (!m) return String(rawName || 'item');
-  const stepNum = m[1];
-  const kind = m[2].toUpperCase();
-  if (kind === 'USER_INPUT') return `第 ${stepNum} 步 · 用户消息`;
-  if (kind === 'PLANNER_RESPONSE') return `第 ${stepNum} 步 · 模型回复`;
-  if (kind === 'GENERIC') return `第 ${stepNum} 步 · 工具调用/返回`;
-  return `第 ${stepNum} 步 · ${kind}`;
+  if (!m) return { stepNum: null, stepKind: null, name: String(rawName || 'item') };
+  const stepNum = Number(m[1]);
+  const stepKind = m[2].toUpperCase();
+  const label =
+    stepKind === 'USER_INPUT'
+      ? `Step ${stepNum} · User Input`
+      : stepKind === 'PLANNER_RESPONSE'
+        ? `Step ${stepNum} · Model Response`
+        : stepKind === 'GENERIC'
+          ? `Step ${stepNum} · Tool Call/Output`
+          : `Step ${stepNum} · ${stepKind}`;
+  return { stepNum, stepKind, name: label };
 }
 
 function buildDetailedBreakdown(rawGroups) {
@@ -184,15 +189,16 @@ function buildDetailedBreakdown(rawGroups) {
           const t = toNum(ch?.numTokens);
           if (t <= 0) continue;
           const cname = String(ch?.name || '');
+          const childMeta = parseChatChildMeta(cname);
           if (/USER_INPUT/i.test(cname)) {
             buckets.user.tokens += t;
-            buckets.user.children.push({ name: formatChatChildLabel(cname), tokens: t });
+            buckets.user.children.push({ ...childMeta, tokens: t });
           } else if (/PLANNER_RESPONSE/i.test(cname)) {
             buckets.model.tokens += t;
-            buckets.model.children.push({ name: formatChatChildLabel(cname), tokens: t });
+            buckets.model.children.push({ ...childMeta, tokens: t });
           } else {
             buckets.tool.tokens += t;
-            buckets.tool.children.push({ name: formatChatChildLabel(cname), tokens: t });
+            buckets.tool.children.push({ ...childMeta, tokens: t });
           }
         }
 

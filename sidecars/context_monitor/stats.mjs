@@ -267,7 +267,7 @@ function buildHeatmapData(dailyMap, peakDailyTokens) {
         if (m !== lastLabeledMonth) {
           // Avoid crowding the first column if month changes right away
           if (monthLabels.length === 0 || w - monthLabels[monthLabels.length - 1].weekIndex >= 3) {
-            monthLabels.push({ weekIndex: w, label: `${m + 1}月` });
+            monthLabels.push({ weekIndex: w, month: m + 1, label: `${m + 1}月` });
             lastLabeledMonth = m;
           }
         }

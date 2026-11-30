@@ -601,13 +601,14 @@ export function renderMonitorHtml(viewMode = 'aux') {
     <div class="title-row">
       <span id="statusDot" class="dot"></span>
       <div class="tabs" role="tablist">
-        <button id="tabLive" class="tab-btn active" type="button" role="tab">实时监控</button>
-        <button id="tabStats" class="tab-btn" type="button" role="tab">Token 统计</button>
+        <button id="tabLive" class="tab-btn active" type="button" role="tab" data-i18n="tabLive">实时监控</button>
+        <button id="tabStats" class="tab-btn" type="button" role="tab" data-i18n="tabStats">Token 统计</button>
       </div>
     </div>
     <div class="actions">
+      <button id="langBtn" type="button" title="Switch language">EN</button>
       <button id="toggleBtn" type="button">暂停</button>
-      <button id="refreshBtn" type="button">刷新</button>
+      <button id="refreshBtn" type="button" data-i18n="refresh">刷新</button>
     </div>
   </div>
 
@@ -621,14 +622,14 @@ export function renderMonitorHtml(viewMode = 'aux') {
   <div class="grid">
     <section class="card span-2">
       <div class="card-head">
-        <span class="card-title">上下文窗口 (Context Window)</span>
+        <span class="card-title" data-i18n="ctxTitle">上下文窗口</span>
         <span id="modelBadge" class="badge">—</span>
       </div>
       <div class="hero">
         <div id="ctxPct" class="pct">—%</div>
         <div class="nums">
           <div id="ctxUsedMax" class="main">— / —</div>
-          <div id="ctxRemain" class="sub">剩余 —</div>
+          <div id="ctxRemain" class="sub">—</div>
         </div>
       </div>
       <div id="breakdownBar" class="bar-track"></div>
@@ -637,75 +638,75 @@ export function renderMonitorHtml(viewMode = 'aux') {
 
     <section class="card">
       <div class="card-head">
-        <span class="card-title">最近一轮 (Latest Turn)</span>
+        <span class="card-title" data-i18n="latestTurn">最近一轮</span>
         <span id="turnModelBadge" class="badge">—</span>
       </div>
       <div class="kv-grid">
         <div class="kv">
-          <div class="kv-label">本轮缓存命中率</div>
+          <div class="kv-label" data-i18n="turnCacheHit">本轮缓存命中率</div>
           <div id="cacheHitVal" class="kv-val">—</div>
-          <div id="cacheReadSub" class="kv-sub">Cache Read: —</div>
+          <div id="cacheReadSub" class="kv-sub">—</div>
         </div>
         <div class="kv">
-          <div class="kv-label">响应耗时</div>
+          <div class="kv-label" data-i18n="turnLatency">响应耗时</div>
           <div id="latencyVal" class="kv-val">—</div>
-          <div class="kv-sub">TTFT / Stream</div>
+          <div class="kv-sub" data-i18n="turnLatencySub">首字 / 流式</div>
         </div>
         <div class="kv">
-          <div class="kv-label">本轮新输入</div>
+          <div class="kv-label" data-i18n="turnInput">本轮新输入</div>
           <div id="turnInputVal" class="kv-val">—</div>
-          <div class="kv-sub">未命中缓存部分</div>
+          <div class="kv-sub" data-i18n="uncachedSub">未命中缓存</div>
         </div>
         <div class="kv">
-          <div class="kv-label">本轮输出</div>
+          <div class="kv-label" data-i18n="turnOutput">本轮输出</div>
           <div id="turnOutputVal" class="kv-val">—</div>
-          <div id="turnThinkSub" class="kv-sub">Thinking: —</div>
+          <div id="turnThinkSub" class="kv-sub">—</div>
         </div>
         <div class="kv span-2">
-          <div class="kv-label">本轮速度</div>
+          <div class="kv-label" data-i18n="turnSpeed">本轮速度</div>
           <div id="turnSpeedVal" class="kv-val">—</div>
-          <div id="turnSpeedSub" class="kv-sub">输出 / 流式耗时</div>
+          <div id="turnSpeedSub" class="kv-sub">—</div>
         </div>
       </div>
     </section>
 
     <section class="card">
       <div class="card-head">
-        <span class="card-title">会话累计 (Session Totals)</span>
-        <span id="turnCountBadge" class="badge">0 次调用</span>
+        <span class="card-title" data-i18n="sessionTotals">会话累计</span>
+        <span id="turnCountBadge" class="badge">—</span>
       </div>
       <div class="kv-grid">
         <div class="kv">
-          <div class="kv-label">累计缓存命中率</div>
+          <div class="kv-label" data-i18n="sessionCacheHit">累计缓存命中率</div>
           <div id="sessionCacheHitVal" class="kv-val">—</div>
-          <div id="sessionCacheReadSub" class="kv-sub">Cache Read: —</div>
+          <div id="sessionCacheReadSub" class="kv-sub">—</div>
         </div>
         <div class="kv">
-          <div class="kv-label">累计总 Token</div>
+          <div class="kv-label" data-i18n="sessionTotal">累计总 Token</div>
           <div id="sessionTotalVal" class="kv-val">—</div>
-          <div class="kv-sub">含缓存读取</div>
+          <div class="kv-sub" data-i18n="inclCacheSub">含缓存读取</div>
         </div>
         <div class="kv">
-          <div class="kv-label">累计新输入</div>
+          <div class="kv-label" data-i18n="sessionInput">累计新输入</div>
           <div id="sessionInputVal" class="kv-val">—</div>
-          <div class="kv-sub">未命中缓存</div>
+          <div class="kv-sub" data-i18n="uncachedSub">未命中缓存</div>
         </div>
         <div class="kv">
-          <div class="kv-label">累计输出</div>
+          <div class="kv-label" data-i18n="sessionOutput">累计输出</div>
           <div id="sessionOutputVal" class="kv-val">—</div>
-          <div id="sessionThinkSub" class="kv-sub">Thinking: —</div>
+          <div id="sessionThinkSub" class="kv-sub">—</div>
         </div>
         <div class="kv span-2">
-          <div class="kv-label">会话均速</div>
+          <div class="kv-label" data-i18n="sessionSpeed">会话均速</div>
           <div id="sessionSpeedVal" class="kv-val">—</div>
-          <div id="sessionSpeedSub" class="kv-sub">累计有效流式输出</div>
+          <div id="sessionSpeedSub" class="kv-sub">—</div>
         </div>
       </div>
     </section>
 
     <section class="card span-2">
       <div class="card-head">
-        <span class="card-title">模型配额 (Quota)</span>
+        <span class="card-title" data-i18n="quotaTitle">模型配额</span>
         <span id="planBadge" class="badge">—</span>
       </div>
       <div id="quotaList" class="quota-list"></div>
@@ -717,32 +718,32 @@ export function renderMonitorHtml(viewMode = 'aux') {
     <section class="kpi-strip">
       <div class="kpi-item">
         <div id="kpiTotalTokens" class="kpi-val">—</div>
-        <div class="kpi-label">累计 Token 数</div>
+        <div class="kpi-label" data-i18n="kpiTotal">累计 Token</div>
       </div>
       <div class="kpi-item">
         <div id="kpiPeakTokens" class="kpi-val">—</div>
-        <div class="kpi-label">Token 使用峰值</div>
+        <div class="kpi-label" data-i18n="kpiPeak">单日峰值</div>
       </div>
       <div class="kpi-item">
         <div id="kpiLongestTask" class="kpi-val">—</div>
-        <div class="kpi-label">最长任务用时</div>
+        <div class="kpi-label" data-i18n="kpiLongestTask">最长任务用时</div>
       </div>
       <div class="kpi-item">
         <div id="kpiLongestStreak" class="kpi-val">—</div>
-        <div class="kpi-label">最长连续天数</div>
+        <div class="kpi-label" data-i18n="kpiLongestStreak">最长连续天数</div>
       </div>
       <div class="kpi-item">
         <div id="kpiCurrentStreak" class="kpi-val">—</div>
-        <div class="kpi-label">当前连续天数</div>
+        <div class="kpi-label" data-i18n="kpiCurrentStreak">当前连续天数</div>
       </div>
     </section>
 
     <section class="card">
       <div class="card-head">
-        <span style="font-weight:600;font-size:13px;">Token 活动</span>
+        <span style="font-weight:600;font-size:13px;" data-i18n="tokenActivity">Token 活动</span>
         <div class="mode-switch">
-          <button id="modeDaily" class="mode-btn active" type="button">每天</button>
-          <button id="modeWeekly" class="mode-btn" type="button">每周</button>
+          <button id="modeDaily" class="mode-btn active" type="button" data-i18n="modeDaily">每天</button>
+          <button id="modeWeekly" class="mode-btn" type="button" data-i18n="modeWeekly">每周</button>
         </div>
       </div>
       <div id="hmScroll" class="hm-scroll">
@@ -752,23 +753,23 @@ export function renderMonitorHtml(viewMode = 'aux') {
         </div>
       </div>
       <div class="hm-meta">
-        <span id="hmHoverInfo">悬停圆点查看当日详情</span>
+        <span id="hmHoverInfo" data-i18n="hmHoverDaily">悬停圆点查看当日详情</span>
         <span class="hm-scale">
-          <span>少</span>
+          <span data-i18n="less">少</span>
           <span class="hm-dot"></span>
           <span class="hm-dot lv-1"></span>
           <span class="hm-dot lv-2"></span>
           <span class="hm-dot lv-3"></span>
           <span class="hm-dot lv-4"></span>
-          <span>多</span>
+          <span data-i18n="more">多</span>
         </span>
       </div>
     </section>
   </div>
 
   <div class="footer">
-    <span>100% 本地回环 · 零外网</span>
-    <span id="updatedAt">等待数据…</span>
+    <span data-i18n="footerLocal">100% 本地回环 · 零外网</span>
+    <span id="updatedAt" data-i18n="waiting">等待数据…</span>
   </div>
 </div>
 <div id="hmTooltip" class="hm-tooltip"></div>
@@ -785,8 +786,246 @@ export function renderMonitorHtml(viewMode = 'aux') {
   let timer = null;
   let activeTab = 'live';
   let heatmapMode = 'daily';
+  let lastSnapshotData = null;
   let lastStatsData = null;
   const expandedBreakdownKeys = new Set();
+
+  const I18N = {
+    zh: {
+      tabLive: '实时监控',
+      tabStats: 'Token 统计',
+      pause: '暂停',
+      resume: '恢复',
+      refresh: '刷新',
+      langSwitch: 'EN',
+      ctxTitle: '上下文窗口',
+      latestTurn: '最近一轮',
+      sessionTotals: '会话累计',
+      quotaTitle: '模型配额',
+      turnCacheHit: '本轮缓存命中率',
+      turnLatency: '响应耗时',
+      turnLatencySub: '首字 / 流式',
+      turnInput: '本轮新输入',
+      turnOutput: '本轮输出',
+      turnSpeed: '本轮速度',
+      sessionCacheHit: '累计缓存命中率',
+      sessionTotal: '累计总 Token',
+      sessionInput: '累计新输入',
+      sessionOutput: '累计输出',
+      sessionSpeed: '会话均速',
+      uncachedSub: '未命中缓存',
+      inclCacheSub: '含缓存读取',
+      cacheReadPrefix: '缓存读取: ',
+      thinkingPrefix: '思考: ',
+      speedSubEmpty: '输出 / 流式耗时',
+      speedTooShort: '本轮流式耗时过短',
+      avgSpeedSubEmpty: '累计有效流式输出',
+      avgSpeedNoData: '暂无有效流式统计',
+      totalOutPrefix: '累计输出 ',
+      followConv: '跟随当前对话',
+      stepsUnit: '步',
+      callsUnit: ' 次调用',
+      remainPrefix: '剩余 ',
+      noCtxData: '暂无上下文数据',
+      noCtxHint: '发送一条消息后自动显示',
+      freeSpace: '剩余可用空间',
+      noQuotaData: '暂无配额数据',
+      weeklyLimit: '每周限额',
+      fiveHourLimit: '5 小时限额',
+      limitFallback: '限额',
+      resetsSoon: '即将重置',
+      leftFmt: (p) => '剩余 ' + p + '%',
+      resetDaysFmt: (d, h) => d + ' 天 ' + h + ' 小时后重置',
+      resetHrsFmt: (h, m) => h + ' 小时 ' + m + ' 分后重置',
+      resetMinsFmt: (m) => m + ' 分钟后重置',
+      kpiTotal: '累计 Token',
+      kpiPeak: '单日峰值',
+      kpiLongestTask: '最长任务用时',
+      kpiLongestStreak: '最长连续天数',
+      kpiCurrentStreak: '当前连续天数',
+      daysUnit: ' 天',
+      tokenActivity: 'Token 活动',
+      modeDaily: '每天',
+      modeWeekly: '每周',
+      hmHoverDaily: '悬停圆点查看当日详情',
+      hmHoverWeekly: '悬停柱条查看当周详情',
+      noUsage: '无使用记录',
+      hmDayDetail: (date, tot, inp, cac, out) =>
+        date + ' · 总计 ' + tot + '（输入 ' + inp + ' / 缓存 ' + cac + ' / 输出 ' + out + '）',
+      hmWeekDetail: (range, tot, days) =>
+        range + ' · 总计 ' + tot + '（活跃 ' + days + ' 天）',
+      less: '少',
+      more: '多',
+      footerLocal: '100% 本地回环 · 零外网',
+      waiting: '等待数据…',
+      updatedAt: '更新于 ',
+      statsAt: '统计于 ',
+      readErr: '读取失败: ',
+      statsErr: '统计读取失败: ',
+      months: ['1月', '2月', '3月', '4月', '5月', '6月', '7月', '8月', '9月', '10月', '11月', '12月'],
+      catMap: {
+        chat_tools: '工具调用与输出',
+        chat_model: '模型回复',
+        chat_user: '用户输入',
+        Tools: '工具定义',
+        TOKEN_TYPE_TOOLS: '工具定义',
+        Skills: '技能',
+        TOKEN_TYPE_SKILLS: '技能',
+        'System Prompt': '系统提示词',
+        TOKEN_TYPE_SYSTEM_PROMPT: '系统提示词',
+        Subagents: '子代理',
+        TOKEN_TYPE_SUBAGENTS: '子代理',
+        Plugins: '插件',
+        TOKEN_TYPE_PLUGINS: '插件',
+        'Mcp Tools': 'MCP 工具',
+        TOKEN_TYPE_MCP_TOOLS: 'MCP 工具',
+      },
+      stepKindMap: {
+        USER_INPUT: '用户消息',
+        PLANNER_RESPONSE: '模型回复',
+        GENERIC: '工具调用/返回',
+      },
+      stepFmt: (num, kind) => '第 ' + num + ' 步 · ' + kind,
+      durFmt: (sec) => {
+        if (typeof sec !== 'number' || !Number.isFinite(sec) || sec <= 0) return '0 分';
+        const totalMin = Math.floor(sec / 60);
+        const hrs = Math.floor(totalMin / 60);
+        const mins = totalMin % 60;
+        if (hrs > 0) return hrs + ' 小时 ' + mins + ' 分';
+        if (totalMin > 0) return totalMin + ' 分';
+        return Math.max(1, Math.round(sec)) + ' 秒';
+      },
+    },
+    en: {
+      tabLive: 'Live',
+      tabStats: 'Token Stats',
+      pause: 'Pause',
+      resume: 'Resume',
+      refresh: 'Refresh',
+      langSwitch: '中文',
+      ctxTitle: 'Context Window',
+      latestTurn: 'Latest Turn',
+      sessionTotals: 'Session Totals',
+      quotaTitle: 'Model Quota',
+      turnCacheHit: 'Turn Cache Hit',
+      turnLatency: 'Latency',
+      turnLatencySub: 'TTFT / Stream',
+      turnInput: 'Turn New Input',
+      turnOutput: 'Turn Output',
+      turnSpeed: 'Turn Speed',
+      sessionCacheHit: 'Session Cache Hit',
+      sessionTotal: 'Total Tokens',
+      sessionInput: 'Total New Input',
+      sessionOutput: 'Total Output',
+      sessionSpeed: 'Avg Speed',
+      uncachedSub: 'Uncached tokens',
+      inclCacheSub: 'Incl. cache read',
+      cacheReadPrefix: 'Cache Read: ',
+      thinkingPrefix: 'Thinking: ',
+      speedSubEmpty: 'Output / Stream',
+      speedTooShort: 'Stream too short',
+      avgSpeedSubEmpty: 'Valid streamed turns',
+      avgSpeedNoData: 'No streamed data yet',
+      totalOutPrefix: 'Total Output ',
+      followConv: 'Follow Active',
+      stepsUnit: ' steps',
+      callsUnit: ' calls',
+      remainPrefix: 'Remaining ',
+      noCtxData: 'No context data',
+      noCtxHint: 'Send a message to populate',
+      freeSpace: 'Available Space',
+      noQuotaData: 'No quota data',
+      weeklyLimit: 'Weekly limit',
+      fiveHourLimit: '5h limit',
+      limitFallback: 'Limit',
+      resetsSoon: 'Resets soon',
+      leftFmt: (p) => p + '% left',
+      resetDaysFmt: (d, h) => 'Resets in ' + d + 'd ' + h + 'h',
+      resetHrsFmt: (h, m) => 'Resets in ' + h + 'h ' + m + 'm',
+      resetMinsFmt: (m) => 'Resets in ' + m + 'm',
+      kpiTotal: 'Total Tokens',
+      kpiPeak: 'Daily Peak',
+      kpiLongestTask: 'Longest Task',
+      kpiLongestStreak: 'Longest Streak',
+      kpiCurrentStreak: 'Current Streak',
+      daysUnit: 'd',
+      tokenActivity: 'Token Activity',
+      modeDaily: 'Daily',
+      modeWeekly: 'Weekly',
+      hmHoverDaily: 'Hover a dot for daily details',
+      hmHoverWeekly: 'Hover a bar for weekly details',
+      noUsage: 'No usage',
+      hmDayDetail: (date, tot, inp, cac, out) =>
+        date + ' · Total ' + tot + ' (In ' + inp + ' / Cache ' + cac + ' / Out ' + out + ')',
+      hmWeekDetail: (range, tot, days) =>
+        range + ' · Total ' + tot + ' (' + days + ' active days)',
+      less: 'Less',
+      more: 'More',
+      footerLocal: '100% Loopback · Offline',
+      waiting: 'Waiting…',
+      updatedAt: 'Updated ',
+      statsAt: 'Computed ',
+      readErr: 'Read failed: ',
+      statsErr: 'Stats failed: ',
+      months: ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'],
+      catMap: {
+        chat_tools: 'Tool Calls & Output',
+        chat_model: 'Model Responses',
+        chat_user: 'User Input',
+        Tools: 'Tools',
+        TOKEN_TYPE_TOOLS: 'Tools',
+        Skills: 'Skills',
+        TOKEN_TYPE_SKILLS: 'Skills',
+        'System Prompt': 'System Prompt',
+        TOKEN_TYPE_SYSTEM_PROMPT: 'System Prompt',
+        Subagents: 'Subagents',
+        TOKEN_TYPE_SUBAGENTS: 'Subagents',
+        Plugins: 'Plugins',
+        TOKEN_TYPE_PLUGINS: 'Plugins',
+        'Mcp Tools': 'MCP Tools',
+        TOKEN_TYPE_MCP_TOOLS: 'MCP Tools',
+      },
+      stepKindMap: {
+        USER_INPUT: 'User Input',
+        PLANNER_RESPONSE: 'Model Response',
+        GENERIC: 'Tool Call / Output',
+      },
+      stepFmt: (num, kind) => 'Step ' + num + ' · ' + kind,
+      durFmt: (sec) => {
+        if (typeof sec !== 'number' || !Number.isFinite(sec) || sec <= 0) return '0m';
+        const totalMin = Math.floor(sec / 60);
+        const hrs = Math.floor(totalMin / 60);
+        const mins = totalMin % 60;
+        if (hrs > 0) return hrs + 'h ' + mins + 'm';
+        if (totalMin > 0) return totalMin + 'm';
+        return Math.max(1, Math.round(sec)) + 's';
+      },
+    },
+  };
+
+  function detectInitialLang() {
+    try {
+      const saved = localStorage.getItem('mcm_lang');
+      if (saved === 'zh' || saved === 'en') return saved;
+    } catch (_) { /* ignore */ }
+    return (navigator.language || '').toLowerCase().startsWith('zh') ? 'zh' : 'en';
+  }
+
+  let lang = detectInitialLang();
+  const dict = () => I18N[lang] || I18N.zh;
+  const t = (key) => dict()[key] ?? key;
+
+  function applyStaticI18n() {
+    document.documentElement.lang = lang === 'zh' ? 'zh-CN' : 'en';
+    document.querySelectorAll('[data-i18n]').forEach((node) => {
+      const key = node.getAttribute('data-i18n');
+      if (key && typeof dict()[key] === 'string') {
+        node.textContent = dict()[key];
+      }
+    });
+    el('langBtn').textContent = t('langSwitch');
+    el('toggleBtn').textContent = paused ? t('resume') : t('pause');
+  }
 
   function readInitialHostConversationId() {
     if (sidecarApi && typeof sidecarApi.conversationId === 'string' && sidecarApi.conversationId.trim()) {
@@ -846,21 +1085,43 @@ export function renderMonitorHtml(viewMode = 'aux') {
 
   function fmtTokens(n) {
     if (typeof n !== 'number' || !Number.isFinite(n)) return '—';
-    if (n >= 1_000_000) return (n / 1_000_000).toFixed(2) + 'M';
-    if (n >= 1_000) return (n / 1_000).toFixed(1) + 'K';
+    if (n >= 1_000_000_000) return (n / 1_000_000_000).toFixed(2).replace(/\.00$/, '') + 'B';
+    if (n >= 10_000_000) return (n / 1_000_000).toFixed(1).replace(/\.0$/, '') + 'M';
+    if (n >= 1_000_000) return (n / 1_000_000).toFixed(2).replace(/\.00$/, '') + 'M';
+    if (n >= 1_000) return (n / 1_000).toFixed(1).replace(/\.0$/, '') + 'K';
     return String(Math.round(n));
   }
 
   function fmtCountdown(iso) {
     if (!iso) return '';
     const diffMs = new Date(iso).getTime() - Date.now();
-    if (!Number.isFinite(diffMs) || diffMs <= 0) return 'Resets soon';
+    if (!Number.isFinite(diffMs) || diffMs <= 0) return t('resetsSoon');
     const mins = Math.floor(diffMs / 60000);
     const hrs = Math.floor(mins / 60);
     const days = Math.floor(hrs / 24);
-    if (days > 0) return 'Resets in ' + days + 'd ' + (hrs % 24) + 'h';
-    if (hrs > 0) return 'Resets in ' + hrs + 'h ' + (mins % 60) + 'm';
-    return 'Resets in ' + mins + 'm';
+    if (days > 0) return dict().resetDaysFmt(days, hrs % 24);
+    if (hrs > 0) return dict().resetHrsFmt(hrs, mins % 60);
+    return dict().resetMinsFmt(mins);
+  }
+
+  function fmtCategoryName(g) {
+    const map = dict().catMap;
+    return map[g.key] || map[g.name] || g.name;
+  }
+
+  function fmtChildName(ch) {
+    if (ch && ch.stepNum != null && ch.stepKind) {
+      const kindLabel = dict().stepKindMap[ch.stepKind] || ch.stepKind;
+      return dict().stepFmt(ch.stepNum, kindLabel);
+    }
+    return ch?.name || 'item';
+  }
+
+  function fmtQuotaBucketLabel(b) {
+    const win = String(b?.window || '').toLowerCase();
+    if (win === 'weekly') return t('weeklyLimit');
+    if (win === '5h') return t('fiveHourLimit');
+    return b?.label || t('limitFallback');
   }
 
   function barColor(pct) {
@@ -884,15 +1145,15 @@ export function renderMonitorHtml(viewMode = 'aux') {
     autoOpt.value = '';
     const activeObj = list.find((c) => c.id === activeId);
     autoOpt.textContent = activeObj
-      ? '跟随当前对话: ' + activeObj.summary
-      : (activeId ? '跟随当前对话: ' + activeId.slice(0, 8) : '跟随当前对话');
+      ? t('followConv') + ': ' + activeObj.summary
+      : (activeId ? t('followConv') + ': ' + activeId.slice(0, 8) : t('followConv'));
     sel.appendChild(autoOpt);
 
     for (const c of list) {
       const opt = document.createElement('option');
       opt.value = c.id;
       const prefix = c.status === 'CASCADE_RUN_STATUS_RUNNING' ? '● ' : '';
-      opt.textContent = prefix + c.summary + ' (' + c.stepCount + '步)';
+      opt.textContent = prefix + c.summary + ' (' + c.stepCount + t('stepsUnit') + ')';
       sel.appendChild(opt);
     }
     sel.value = prev;
@@ -921,12 +1182,13 @@ export function renderMonitorHtml(viewMode = 'aux') {
     groups.forEach((g, idx) => {
       const color = PALETTE[idx % PALETTE.length];
       const winPct = (g.tokens / denom) * 100;
+      const catName = fmtCategoryName(g);
 
       const seg = document.createElement('div');
       seg.className = 'bar-seg';
       seg.style.width = Math.min(100, winPct).toFixed(3) + '%';
       seg.style.background = color;
-      const tipText = g.name + ' · ' + fmtTokens(g.tokens) + ' (' + winPct.toFixed(1) + '%)';
+      const tipText = catName + ' · ' + fmtTokens(g.tokens) + ' (' + winPct.toFixed(1) + '%)';
       seg.addEventListener('mouseenter', () => showHmTooltip(seg, tipText));
       seg.addEventListener('mouseleave', hideHmTooltip);
       bar.appendChild(seg);
@@ -948,7 +1210,7 @@ export function renderMonitorHtml(viewMode = 'aux') {
       sw.style.background = color;
       const nameTxt = document.createElement('span');
       nameTxt.className = 'bd-name-txt';
-      nameTxt.textContent = g.name;
+      nameTxt.textContent = catName;
       nameEl.appendChild(sw);
       nameEl.appendChild(nameTxt);
       if (hasChildren) {
@@ -984,7 +1246,7 @@ export function renderMonitorHtml(viewMode = 'aux') {
           cRow.className = 'bd-child';
           const cName = document.createElement('span');
           cName.className = 'bd-child-name';
-          cName.textContent = ch.name;
+          cName.textContent = fmtChildName(ch);
           const cVal = document.createElement('span');
           cVal.textContent = fmtTokens(ch.tokens);
           cRow.appendChild(cName);
@@ -1024,7 +1286,7 @@ export function renderMonitorHtml(viewMode = 'aux') {
       sw.style.border = '1px solid var(--border)';
       const nameTxt = document.createElement('span');
       nameTxt.className = 'bd-name-txt';
-      nameTxt.textContent = '剩余可用空间';
+      nameTxt.textContent = t('freeSpace');
       nameEl.appendChild(sw);
       nameEl.appendChild(nameTxt);
 
@@ -1088,7 +1350,7 @@ export function renderMonitorHtml(viewMode = 'aux') {
     if (!Array.isArray(groups) || groups.length === 0) {
       const empty = document.createElement('div');
       empty.className = 'kv-sub';
-      empty.textContent = '暂无配额数据';
+      empty.textContent = t('noQuotaData');
       box.appendChild(empty);
       return;
     }
@@ -1111,7 +1373,7 @@ export function renderMonitorHtml(viewMode = 'aux') {
         left.className = 'quota-left';
         const lbl = document.createElement('div');
         lbl.className = 'quota-label';
-        lbl.textContent = b.label || 'Limit';
+        lbl.textContent = fmtQuotaBucketLabel(b);
         left.appendChild(lbl);
 
         if (b.resetTime && remPct < 100) {
@@ -1124,7 +1386,7 @@ export function renderMonitorHtml(viewMode = 'aux') {
         const right = document.createElement('div');
         right.className = 'quota-right';
         const pctTxt = document.createElement('span');
-        pctTxt.textContent = remPct + '% left';
+        pctTxt.textContent = dict().leftFmt(remPct);
         right.appendChild(pctTxt);
         right.appendChild(createRingSvg(remPct, quotaColor(remPct)));
 
@@ -1144,10 +1406,11 @@ export function renderMonitorHtml(viewMode = 'aux') {
     if (!data.ok) {
       dot.className = 'dot error';
       banner.style.display = 'block';
-      banner.textContent = '读取失败: ' + (data.error || 'Unknown error');
+      banner.textContent = t('readErr') + (data.error || 'Unknown error');
       return;
     }
 
+    lastSnapshotData = data;
     dot.className = paused ? 'dot paused' : 'dot';
     banner.style.display = 'none';
 
@@ -1159,12 +1422,12 @@ export function renderMonitorHtml(viewMode = 'aux') {
       el('ctxPct').textContent = pct.toFixed(1) + '%';
       el('ctxPct').style.color = barColor(pct);
       el('ctxUsedMax').textContent = fmtTokens(ctx.usedTokens) + ' / ' + fmtTokens(ctx.maxTokens);
-      el('ctxRemain').textContent = '剩余 ' + fmtTokens(ctx.remainingTokens) + ' tokens';
+      el('ctxRemain').textContent = t('remainPrefix') + fmtTokens(ctx.remainingTokens) + ' tokens';
       renderBreakdown(ctx.breakdown, ctx.usedTokens, ctx.maxTokens, pct);
     } else {
       el('ctxPct').textContent = '—%';
-      el('ctxUsedMax').textContent = '暂无上下文数据';
-      el('ctxRemain').textContent = '发送一条消息后自动显示';
+      el('ctxUsedMax').textContent = t('noCtxData');
+      el('ctxRemain').textContent = t('noCtxHint');
       renderBreakdown([], 0, 0, 0);
     }
 
@@ -1172,16 +1435,16 @@ export function renderMonitorHtml(viewMode = 'aux') {
     const tot = data.sessionTotals;
     el('modelBadge').textContent = turn?.model || '—';
     el('turnModelBadge').textContent = turn?.responseModel || turn?.model || '—';
-    el('turnCountBadge').textContent = (tot?.callCount || 0) + ' 次调用';
+    el('turnCountBadge').textContent = (tot?.callCount || 0) + t('callsUnit');
     el('planBadge').textContent = data.planName || 'Local';
 
     if (turn) {
       el('cacheHitVal').textContent =
         turn.cacheHitRate !== null ? turn.cacheHitRate.toFixed(1) + '%' : '0%';
-      el('cacheReadSub').textContent = 'Cache Read: ' + fmtTokens(turn.cacheReadTokens);
+      el('cacheReadSub').textContent = t('cacheReadPrefix') + fmtTokens(turn.cacheReadTokens);
       el('turnInputVal').textContent = fmtTokens(turn.inputTokens);
       el('turnOutputVal').textContent = fmtTokens(turn.outputTokens);
-      el('turnThinkSub').textContent = 'Thinking: ' + fmtTokens(turn.thinkingTokens);
+      el('turnThinkSub').textContent = t('thinkingPrefix') + fmtTokens(turn.thinkingTokens);
       const ttft = turn.ttftSec !== null ? turn.ttftSec.toFixed(1) + 's' : '—';
       const stream = turn.streamingSec !== null ? turn.streamingSec.toFixed(1) + 's' : '—';
       el('latencyVal').textContent = ttft + ' / ' + stream;
@@ -1191,11 +1454,11 @@ export function renderMonitorHtml(viewMode = 'aux') {
         el('turnSpeedSub').textContent = fmtTokens(turn.outputTokens) + ' tok / ' + stream;
       } else {
         el('turnSpeedVal').textContent = '—';
-        el('turnSpeedSub').textContent = '本轮流式耗时过短';
+        el('turnSpeedSub').textContent = t('speedTooShort');
       }
     } else {
       el('turnSpeedVal').textContent = '—';
-      el('turnSpeedSub').textContent = '输出 / 流式耗时';
+      el('turnSpeedSub').textContent = t('speedSubEmpty');
     }
 
     if (tot) {
@@ -1204,48 +1467,38 @@ export function renderMonitorHtml(viewMode = 'aux') {
       const totCachePct = totPrompt > 0 ? ((tot.cacheReadTokens / totPrompt) * 100).toFixed(1) + '%' : '0%';
       el('sessionTotalVal').textContent = fmtTokens(allSum);
       el('sessionCacheHitVal').textContent = totCachePct;
-      el('sessionCacheReadSub').textContent = 'Cache Read: ' + fmtTokens(tot.cacheReadTokens);
+      el('sessionCacheReadSub').textContent = t('cacheReadPrefix') + fmtTokens(tot.cacheReadTokens);
       el('sessionInputVal').textContent = fmtTokens(tot.inputTokens);
       el('sessionOutputVal').textContent = fmtTokens(tot.outputTokens);
-      el('sessionThinkSub').textContent = 'Thinking: ' + fmtTokens(tot.thinkingTokens);
+      el('sessionThinkSub').textContent = t('thinkingPrefix') + fmtTokens(tot.thinkingTokens);
 
       if (typeof tot.avgTokensPerSec === 'number' && Number.isFinite(tot.avgTokensPerSec)) {
         el('sessionSpeedVal').textContent = Math.round(tot.avgTokensPerSec) + ' tok/s';
-        el('sessionSpeedSub').textContent = '累计输出 ' + fmtTokens(tot.outputTokens) + ' tok';
+        el('sessionSpeedSub').textContent = t('totalOutPrefix') + fmtTokens(tot.outputTokens) + ' tok';
       } else {
         el('sessionSpeedVal').textContent = '—';
-        el('sessionSpeedSub').textContent = '暂无有效流式统计';
+        el('sessionSpeedSub').textContent = t('avgSpeedNoData');
       }
     } else {
       el('sessionSpeedVal').textContent = '—';
-      el('sessionSpeedSub').textContent = '累计有效流式输出';
+      el('sessionSpeedSub').textContent = t('avgSpeedSubEmpty');
     }
 
     renderQuotas(data.quotaGroups || []);
-    el('updatedAt').textContent = '更新于 ' + new Date(data.timestamp).toLocaleTimeString();
+    el('updatedAt').textContent = t('updatedAt') + new Date(data.timestamp).toLocaleTimeString();
   }
 
-  function fmtCnTokens(n) {
-    if (typeof n !== 'number' || !Number.isFinite(n)) return '—';
-    if (n >= 100_000_000) {
-      const v = n / 100_000_000;
-      return (v >= 100 ? Math.round(v) : v.toFixed(1).replace(/\.0$/, '')) + '亿';
+  function fmtMonthLabel(m) {
+    const months = dict().months;
+    if (typeof m?.month === 'number' && m.month >= 1 && m.month <= 12) {
+      return months[m.month - 1];
     }
-    if (n >= 10_000) {
-      const v = n / 10_000;
-      return (v >= 100 ? Math.round(v) : v.toFixed(1).replace(/\.0$/, '')) + '万';
+    const numMatch = /^(\d+)/.exec(String(m?.label || ''));
+    if (numMatch) {
+      const idx = Number(numMatch[1]) - 1;
+      if (idx >= 0 && idx < 12) return months[idx];
     }
-    return String(Math.round(n));
-  }
-
-  function fmtDurationCn(sec) {
-    if (typeof sec !== 'number' || !Number.isFinite(sec) || sec <= 0) return '0 分';
-    const totalMin = Math.floor(sec / 60);
-    const hrs = Math.floor(totalMin / 60);
-    const mins = totalMin % 60;
-    if (hrs > 0) return hrs + ' 小时 ' + mins + ' 分';
-    if (totalMin > 0) return totalMin + ' 分';
-    return Math.max(1, Math.round(sec)) + ' 秒';
+    return m?.label || '';
   }
 
   function showHmTooltip(targetEl, text) {
@@ -1286,12 +1539,12 @@ export function renderMonitorHtml(viewMode = 'aux') {
       const lbl = document.createElement('span');
       lbl.className = 'hm-month-lbl';
       lbl.style.left = ((m.weekIndex / weeksCount) * 100).toFixed(2) + '%';
-      lbl.textContent = m.label;
+      lbl.textContent = fmtMonthLabel(m);
       monthsEl.appendChild(lbl);
     }
 
     if (heatmapMode === 'daily') {
-      hoverEl.textContent = '悬停圆点查看当日详情';
+      hoverEl.textContent = t('hmHoverDaily');
       const grid = document.createElement('div');
       grid.className = 'hm-grid';
 
@@ -1303,13 +1556,13 @@ export function renderMonitorHtml(viewMode = 'aux') {
           } else {
             dot.className = 'hm-dot' + (d.level > 0 ? ' lv-' + d.level : '');
             const tip = d.tokens > 0
-              ? d.date + ' · ' + fmtCnTokens(d.tokens) + ' tokens'
-              : d.date + ' · 无使用记录';
+              ? d.date + ' · ' + fmtTokens(d.tokens) + ' tokens'
+              : d.date + ' · ' + t('noUsage');
             dot.addEventListener('mouseenter', () => {
               showHmTooltip(dot, tip);
               hoverEl.textContent = d.tokens > 0
-                ? d.date + ' · 总计 ' + fmtCnTokens(d.tokens) + '（输入 ' + fmtTokens(d.inputTokens) + ' / 缓存 ' + fmtTokens(d.cacheReadTokens) + ' / 输出 ' + fmtTokens(d.outputTokens) + '）'
-                : d.date + ' · 无使用记录';
+                ? dict().hmDayDetail(d.date, fmtTokens(d.tokens), fmtTokens(d.inputTokens), fmtTokens(d.cacheReadTokens), fmtTokens(d.outputTokens))
+                : d.date + ' · ' + t('noUsage');
             });
             dot.addEventListener('mouseleave', hideHmTooltip);
           }
@@ -1318,7 +1571,7 @@ export function renderMonitorHtml(viewMode = 'aux') {
       }
       canvas.appendChild(grid);
     } else {
-      hoverEl.textContent = '悬停柱条查看当周详情';
+      hoverEl.textContent = t('hmHoverWeekly');
       const wrap = document.createElement('div');
       wrap.className = 'hm-weekly';
       const peakW = heatmap.peakWeeklyTokens || 0;
@@ -1334,13 +1587,13 @@ export function renderMonitorHtml(viewMode = 'aux') {
         bar.style.height = pct + '%';
         const rangeStr = w.startDate + ' ~ ' + w.endDate;
         const tip = w.totalTokens > 0
-          ? rangeStr + ' · ' + fmtCnTokens(w.totalTokens) + ' tokens'
-          : rangeStr + ' · 无使用记录';
+          ? rangeStr + ' · ' + fmtTokens(w.totalTokens) + ' tokens'
+          : rangeStr + ' · ' + t('noUsage');
         bar.addEventListener('mouseenter', () => {
           showHmTooltip(bar, tip);
           hoverEl.textContent = w.totalTokens > 0
-            ? rangeStr + ' · 总计 ' + fmtCnTokens(w.totalTokens) + '（活跃 ' + w.activeDays + ' 天）'
-            : rangeStr + ' · 无使用记录';
+            ? dict().hmWeekDetail(rangeStr, fmtTokens(w.totalTokens), w.activeDays)
+            : rangeStr + ' · ' + t('noUsage');
         });
         bar.addEventListener('mouseleave', hideHmTooltip);
         col.appendChild(bar);
@@ -1360,18 +1613,18 @@ export function renderMonitorHtml(viewMode = 'aux') {
     if (!data || !data.ok || !data.summary) {
       const banner = el('errorBanner');
       banner.style.display = 'block';
-      banner.textContent = '统计读取失败: ' + (data?.error || 'Unknown error');
+      banner.textContent = t('statsErr') + (data?.error || 'Unknown error');
       return;
     }
     lastStatsData = data;
     const s = data.summary;
-    el('kpiTotalTokens').textContent = fmtCnTokens(s.totalTokens);
-    el('kpiPeakTokens').textContent = fmtCnTokens(s.peakDailyTokens);
-    el('kpiLongestTask').textContent = fmtDurationCn(s.longestTaskDurationSec);
-    el('kpiLongestStreak').textContent = s.longestStreakDays + ' 天';
-    el('kpiCurrentStreak').textContent = s.currentStreakDays + ' 天';
+    el('kpiTotalTokens').textContent = fmtTokens(s.totalTokens);
+    el('kpiPeakTokens').textContent = fmtTokens(s.peakDailyTokens);
+    el('kpiLongestTask').textContent = dict().durFmt(s.longestTaskDurationSec);
+    el('kpiLongestStreak').textContent = s.longestStreakDays + t('daysUnit');
+    el('kpiCurrentStreak').textContent = s.currentStreakDays + t('daysUnit');
     renderHeatmap(data.heatmap);
-    el('updatedAt').textContent = '统计于 ' + new Date(data.timestamp).toLocaleTimeString();
+    el('updatedAt').textContent = t('statsAt') + new Date(data.timestamp).toLocaleTimeString();
   }
 
   async function pollStats(force) {
@@ -1449,9 +1702,20 @@ export function renderMonitorHtml(viewMode = 'aux') {
     }
   });
 
+  el('langBtn').addEventListener('click', () => {
+    lang = lang === 'zh' ? 'en' : 'zh';
+    try { localStorage.setItem('mcm_lang', lang); } catch (_) { /* ignore */ }
+    applyStaticI18n();
+    if (activeTab === 'stats') {
+      if (lastStatsData) renderStats(lastStatsData);
+    } else if (lastSnapshotData) {
+      renderSnapshot(lastSnapshotData);
+    }
+  });
+
   el('toggleBtn').addEventListener('click', () => {
     paused = !paused;
-    el('toggleBtn').textContent = paused ? '恢复' : '暂停';
+    el('toggleBtn').textContent = paused ? t('resume') : t('pause');
     el('statusDot').className = paused ? 'dot paused' : 'dot';
     if (!paused) poll();
   });
@@ -1464,6 +1728,7 @@ export function renderMonitorHtml(viewMode = 'aux') {
     if (!document.hidden && !paused) poll();
   });
 
+  applyStaticI18n();
   poll();
   startTimer();
 })();
