@@ -101,7 +101,60 @@ function resolveEntryDayKey(entry, steps, fallbackDayKey) {
   return fallbackDayKey;
 }
 
-function summarizeTrajectoryMetadata(metaResp, createdTime, lastModifiedTime, steps = null) {
+function extractModelLabelMap(userStatus) {
+  const configs = userStatus?.cascadeModelConfigData?.clientModelConfigs || [];
+  const map = new Map();
+  for (const cfg of configs) {
+    const id = cfg?.modelOrAlias?.model || cfg?.modelOrAlias?.alias || '';
+    if (id && cfg?.label) map.set(id, cfg.label);
+  }
+  return map;
+}
+
+function resolveModelLabel(cm, u, modelLabelMap) {
+  if (typeof cm?.modelDisplayName === 'string' && cm.modelDisplayName.trim()) {
+    return cm.modelDisplayName.trim();
+  }
+  const modelId = cm?.model || u?.model || '';
+  if (modelId && modelLabelMap && modelLabelMap.has(modelId)) {
+    return modelLabelMap.get(modelId);
+  }
+  return cm?.responseModel || modelId || 'Unknown Model';
+}
+
+function mergeModelBucket(targetMap, modelName, src) {
+  if (!targetMap[modelName]) {
+    targetMap[modelName] = {
+      totalTokens: 0,
+      inputTokens: 0,
+      cacheReadTokens: 0,
+      outputTokens: 0,
+      callCount: 0,
+    };
+  }
+  const dst = targetMap[modelName];
+  dst.totalTokens += toNum(src.totalTokens);
+  dst.inputTokens += toNum(src.inputTokens);
+  dst.cacheReadTokens += toNum(src.cacheReadTokens);
+  dst.outputTokens += toNum(src.outputTokens);
+  dst.callCount += toNum(src.callCount);
+}
+
+function modelMapToSortedList(modelMap) {
+  return Object.entries(modelMap || {})
+    .map(([model, v]) => ({
+      model,
+      totalTokens: toNum(v.totalTokens),
+      inputTokens: toNum(v.inputTokens),
+      cacheReadTokens: toNum(v.cacheReadTokens),
+      outputTokens: toNum(v.outputTokens),
+      callCount: toNum(v.callCount),
+    }))
+    .filter((m) => m.totalTokens > 0)
+    .sort((a, b) => b.totalTokens - a.totalTokens);
+}
+
+function summarizeTrajectoryMetadata(metaResp, createdTime, lastModifiedTime, steps = null, modelLabelMap = null) {
   const list = Array.isArray(metaResp?.generatorMetadata)
     ? metaResp.generatorMetadata
     : [];
@@ -134,12 +187,27 @@ function summarizeTrajectoryMetadata(metaResp, createdTime, lastModifiedTime, st
 
     const dayKey = resolveEntryDayKey(entry, steps, fallbackDayKey);
     if (!dailyBuckets[dayKey]) {
-      dailyBuckets[dayKey] = { totalTokens: 0, inputTokens: 0, cacheReadTokens: 0, outputTokens: 0 };
+      dailyBuckets[dayKey] = {
+        totalTokens: 0,
+        inputTokens: 0,
+        cacheReadTokens: 0,
+        outputTokens: 0,
+        models: {},
+      };
     }
     dailyBuckets[dayKey].totalTokens += tot;
     dailyBuckets[dayKey].inputTokens += inp;
     dailyBuckets[dayKey].cacheReadTokens += cac;
     dailyBuckets[dayKey].outputTokens += out;
+
+    const modelLabel = resolveModelLabel(cm, u, modelLabelMap);
+    mergeModelBucket(dailyBuckets[dayKey].models, modelLabel, {
+      totalTokens: tot,
+      inputTokens: inp,
+      cacheReadTokens: cac,
+      outputTokens: out,
+      callCount: 1,
+    });
   }
 
   let spanSec = 0;
@@ -156,6 +224,7 @@ function summarizeTrajectoryMetadata(metaResp, createdTime, lastModifiedTime, st
     lastModifiedTime: lastModifiedTime || '',
     dayKey: fallbackDayKey,
     dailyBuckets,
+    hasModelBreakdown: true,
     durationSec: spanSec > 0 ? spanSec : Math.round(modelTimeSec),
     totalTokens: inputTokens + cacheReadTokens + outputTokens,
     inputTokens,
@@ -253,6 +322,7 @@ function buildHeatmapData(dailyMap, peakDailyTokens) {
     let weekCache = 0;
     let weekOutput = 0;
     let activeDays = 0;
+    const weekModels = {};
 
     for (let r = 0; r < 7; r += 1) {
       const d = new Date(startDate);
@@ -279,6 +349,11 @@ function buildHeatmapData(dailyMap, peakDailyTokens) {
         weekCache += rec.cacheReadTokens;
         weekOutput += rec.outputTokens;
         activeDays += 1;
+        if (rec.models) {
+          for (const [mName, mv] of Object.entries(rec.models)) {
+            mergeModelBucket(weekModels, mName, mv);
+          }
+        }
       }
 
       days.push({
@@ -288,6 +363,7 @@ function buildHeatmapData(dailyMap, peakDailyTokens) {
         cacheReadTokens: rec ? rec.cacheReadTokens : 0,
         outputTokens: rec ? rec.outputTokens : 0,
         level: isFuture ? -1 : quantizeLevel(tokens, peakDailyTokens),
+        models: rec && rec.models ? modelMapToSortedList(rec.models) : [],
       });
     }
 
@@ -299,6 +375,7 @@ function buildHeatmapData(dailyMap, peakDailyTokens) {
       cacheReadTokens: weekCache,
       outputTokens: weekOutput,
       activeDays,
+      models: modelMapToSortedList(weekModels),
       days,
     });
   }
@@ -312,6 +389,7 @@ function buildHeatmapData(dailyMap, peakDailyTokens) {
     cacheReadTokens: w.cacheReadTokens,
     outputTokens: w.outputTokens,
     activeDays: w.activeDays,
+    models: w.models,
     level: quantizeLevel(w.totalTokens, peakWeeklyTokens),
   }));
 
@@ -326,7 +404,11 @@ export async function getTokenStats(forceRefresh = false) {
 
   try {
     const store = loadStore();
-    const allResp = await callLsRpc('GetAllCascadeTrajectories', {}, 8000);
+    const [allResp, userRes] = await Promise.all([
+      callLsRpc('GetAllCascadeTrajectories', {}, 8000),
+      callLsRpc('GetUserStatus', {}, 5000).catch(() => null),
+    ]);
+    const modelLabelMap = extractModelLabelMap(userRes?.userStatus);
     const summaries = allResp?.trajectorySummaries || {};
 
     const toFetch = [];
@@ -334,7 +416,13 @@ export async function getTokenStats(forceRefresh = false) {
       const prev = store.conversations[id];
       const mod = info?.lastModifiedTime || '';
       const created = info?.createdTime || '';
-      if (!prev || prev.lastModifiedTime !== mod || prev.totalTokens === undefined || !prev.dailyBuckets) {
+      if (
+        !prev ||
+        prev.lastModifiedTime !== mod ||
+        prev.totalTokens === undefined ||
+        !prev.dailyBuckets ||
+        !prev.hasModelBreakdown
+      ) {
         toFetch.push({ id, created, mod });
       }
     }
@@ -361,7 +449,13 @@ export async function getTokenStats(forceRefresh = false) {
             ? trajResp.trajectory.steps
             : null;
 
-          store.conversations[id] = summarizeTrajectoryMetadata(metaResp, created, mod, steps);
+          store.conversations[id] = summarizeTrajectoryMetadata(
+            metaResp,
+            created,
+            mod,
+            steps,
+            modelLabelMap,
+          );
           dirty = true;
         } catch {
           // Skip transient error for a single trajectory
@@ -373,6 +467,7 @@ export async function getTokenStats(forceRefresh = false) {
     }
 
     const dailyMap = {};
+    const overallModels = {};
     let totalTokens = 0;
     let longestTaskDurationSec = 0;
     let totalConversations = 0;
@@ -390,18 +485,36 @@ export async function getTokenStats(forceRefresh = false) {
         for (const [key, b] of Object.entries(rec.dailyBuckets)) {
           if (!key || !b) continue;
           if (!dailyMap[key]) {
-            dailyMap[key] = { totalTokens: 0, inputTokens: 0, cacheReadTokens: 0, outputTokens: 0 };
+            dailyMap[key] = {
+              totalTokens: 0,
+              inputTokens: 0,
+              cacheReadTokens: 0,
+              outputTokens: 0,
+              models: {},
+            };
           }
           dailyMap[key].totalTokens += toNum(b.totalTokens);
           dailyMap[key].inputTokens += toNum(b.inputTokens);
           dailyMap[key].cacheReadTokens += toNum(b.cacheReadTokens);
           dailyMap[key].outputTokens += toNum(b.outputTokens);
+          if (b.models && typeof b.models === 'object') {
+            for (const [mName, mv] of Object.entries(b.models)) {
+              mergeModelBucket(dailyMap[key].models, mName, mv);
+              mergeModelBucket(overallModels, mName, mv);
+            }
+          }
         }
       } else {
         const key = rec.dayKey || parseDayKeyFromIso(rec.lastModifiedTime || rec.createdTime);
         if (!key) continue;
         if (!dailyMap[key]) {
-          dailyMap[key] = { totalTokens: 0, inputTokens: 0, cacheReadTokens: 0, outputTokens: 0 };
+          dailyMap[key] = {
+            totalTokens: 0,
+            inputTokens: 0,
+            cacheReadTokens: 0,
+            outputTokens: 0,
+            models: {},
+          };
         }
         dailyMap[key].totalTokens += t;
         dailyMap[key].inputTokens += toNum(rec.inputTokens);
@@ -417,6 +530,7 @@ export async function getTokenStats(forceRefresh = false) {
 
     const { longestStreakDays, currentStreakDays } = computeStreaks(dailyMap);
     const heatmap = buildHeatmapData(dailyMap, peakDailyTokens);
+    const modelBreakdown = modelMapToSortedList(overallModels);
 
     cachedResponse = {
       ok: true,
@@ -430,6 +544,7 @@ export async function getTokenStats(forceRefresh = false) {
         currentStreakDays,
         totalConversations,
       },
+      modelBreakdown,
       heatmap,
     };
     lastRefreshMs = now;

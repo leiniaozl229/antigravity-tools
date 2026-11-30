@@ -472,14 +472,19 @@ export function renderMonitorHtml(viewMode = 'aux') {
     aspect-ratio: 1 / 1;
     border-radius: 50%;
     background: var(--hm-0);
-    transition: transform 0.12s ease;
+    cursor: pointer;
+    transition: transform 0.12s ease, box-shadow 0.12s ease;
   }
   .hm-dot:hover { transform: scale(1.22); }
+  .hm-dot.selected {
+    box-shadow: 0 0 0 2px var(--text);
+    transform: scale(1.16);
+  }
   .hm-dot.lv-1 { background: var(--hm-1); }
   .hm-dot.lv-2 { background: var(--hm-2); }
   .hm-dot.lv-3 { background: var(--hm-3); }
   .hm-dot.lv-4 { background: var(--hm-4); }
-  .hm-dot.lv-future { opacity: 0; pointer-events: none; }
+  .hm-dot.lv-future { opacity: 0; pointer-events: none; cursor: default; }
   .hm-weekly {
     display: grid;
     grid-auto-flow: column;
@@ -502,9 +507,24 @@ export function renderMonitorHtml(viewMode = 'aux') {
     min-height: 7px;
     border-radius: 999px;
     background: var(--hm-0);
-    transition: opacity 0.12s ease;
+    cursor: pointer;
+    transition: opacity 0.12s ease, box-shadow 0.12s ease;
   }
   .hm-wbar:hover { opacity: 0.85; }
+  .hm-wbar.selected { box-shadow: 0 0 0 2px var(--text); }
+  .model-scope-wrap {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .scope-reset-btn {
+    padding: 2px 8px;
+    font-size: 11px;
+    border-radius: 999px;
+  }
+  .bd-row.model-row {
+    grid-template-columns: minmax(150px, 215px) 1fr 104px;
+  }
   .hm-wbar.lv-1 { background: var(--hm-1); }
   .hm-wbar.lv-2 { background: var(--hm-2); }
   .hm-wbar.lv-3 { background: var(--hm-3); }
@@ -753,7 +773,7 @@ export function renderMonitorHtml(viewMode = 'aux') {
         </div>
       </div>
       <div class="hm-meta">
-        <span id="hmHoverInfo" data-i18n="hmHoverDaily">悬停圆点查看当日详情</span>
+        <span id="hmHoverInfo" data-i18n="hmHoverDaily">悬停查看详情，点击筛选模型分布</span>
         <span class="hm-scale">
           <span data-i18n="less">少</span>
           <span class="hm-dot"></span>
@@ -764,6 +784,18 @@ export function renderMonitorHtml(viewMode = 'aux') {
           <span data-i18n="more">多</span>
         </span>
       </div>
+    </section>
+
+    <section class="card">
+      <div class="card-head">
+        <span class="card-title" data-i18n="modelBreakdownTitle">模型用量分布</span>
+        <div class="model-scope-wrap">
+          <span id="modelScopeBadge" class="badge">全部累计</span>
+          <button id="modelScopeReset" class="scope-reset-btn" type="button" style="display:none" data-i18n="resetScope">查看全部</button>
+        </div>
+      </div>
+      <div id="modelBreakdownBar" class="bar-track"></div>
+      <div id="modelBreakdownList" class="breakdown-list"></div>
     </section>
   </div>
 
@@ -788,7 +820,9 @@ export function renderMonitorHtml(viewMode = 'aux') {
   let heatmapMode = 'daily';
   let lastSnapshotData = null;
   let lastStatsData = null;
+  let selectedStatsPeriod = null;
   const expandedBreakdownKeys = new Set();
+  const expandedModelKeys = new Set();
 
   const I18N = {
     zh: {
@@ -847,8 +881,14 @@ export function renderMonitorHtml(viewMode = 'aux') {
       tokenActivity: 'Token 活动',
       modeDaily: '每天',
       modeWeekly: '每周',
-      hmHoverDaily: '悬停圆点查看当日详情',
-      hmHoverWeekly: '悬停柱条查看当周详情',
+      hmHoverDaily: '悬停查看详情，点击筛选当日模型分布',
+      hmHoverWeekly: '悬停查看详情，点击筛选当周模型分布',
+      modelBreakdownTitle: '模型用量分布',
+      allTimeScope: '全部累计',
+      resetScope: '查看全部',
+      noModelData: '该时段无使用记录',
+      modelDetailFmt: (inp, cac, out, calls) =>
+        '新输入 ' + inp + ' · 缓存 ' + cac + ' · 输出 ' + out + ' · ' + calls + ' 次调用',
       noUsage: '无使用记录',
       hmDayDetail: (date, tot, inp, cac, out) =>
         date + ' · 总计 ' + tot + '（输入 ' + inp + ' / 缓存 ' + cac + ' / 输出 ' + out + '）',
@@ -952,8 +992,14 @@ export function renderMonitorHtml(viewMode = 'aux') {
       tokenActivity: 'Token Activity',
       modeDaily: 'Daily',
       modeWeekly: 'Weekly',
-      hmHoverDaily: 'Hover a dot for daily details',
-      hmHoverWeekly: 'Hover a bar for weekly details',
+      hmHoverDaily: 'Hover for details, click to filter by day',
+      hmHoverWeekly: 'Hover for details, click to filter by week',
+      modelBreakdownTitle: 'Usage by Model',
+      allTimeScope: 'All Time',
+      resetScope: 'Reset',
+      noModelData: 'No usage in this period',
+      modelDetailFmt: (inp, cac, out, calls) =>
+        'In ' + inp + ' · Cache ' + cac + ' · Out ' + out + ' · ' + calls + ' calls',
       noUsage: 'No usage',
       hmDayDetail: (date, tot, inp, cac, out) =>
         date + ' · Total ' + tot + ' (In ' + inp + ' / Cache ' + cac + ' / Out ' + out + ')',
@@ -1554,7 +1600,8 @@ export function renderMonitorHtml(viewMode = 'aux') {
           if (d.level < 0) {
             dot.className = 'hm-dot lv-future';
           } else {
-            dot.className = 'hm-dot' + (d.level > 0 ? ' lv-' + d.level : '');
+            const isSel = selectedStatsPeriod && selectedStatsPeriod.type === 'day' && selectedStatsPeriod.key === d.date;
+            dot.className = 'hm-dot' + (d.level > 0 ? ' lv-' + d.level : '') + (isSel ? ' selected' : '');
             const tip = d.tokens > 0
               ? d.date + ' · ' + fmtTokens(d.tokens) + ' tokens'
               : d.date + ' · ' + t('noUsage');
@@ -1565,6 +1612,15 @@ export function renderMonitorHtml(viewMode = 'aux') {
                 : d.date + ' · ' + t('noUsage');
             });
             dot.addEventListener('mouseleave', hideHmTooltip);
+            dot.addEventListener('click', () => {
+              if (selectedStatsPeriod && selectedStatsPeriod.type === 'day' && selectedStatsPeriod.key === d.date) {
+                selectedStatsPeriod = null;
+              } else {
+                selectedStatsPeriod = { type: 'day', key: d.date, label: d.date };
+              }
+              renderHeatmap(heatmap);
+              renderModelBreakdown();
+            });
           }
           grid.appendChild(dot);
         }
@@ -1580,12 +1636,13 @@ export function renderMonitorHtml(viewMode = 'aux') {
         const col = document.createElement('div');
         col.className = 'hm-wcol';
         const bar = document.createElement('div');
-        bar.className = 'hm-wbar' + (w.level > 0 ? ' lv-' + w.level : '');
+        const rangeStr = w.startDate + ' ~ ' + w.endDate;
+        const isSel = selectedStatsPeriod && selectedStatsPeriod.type === 'week' && selectedStatsPeriod.key === rangeStr;
+        bar.className = 'hm-wbar' + (w.level > 0 ? ' lv-' + w.level : '') + (isSel ? ' selected' : '');
         const pct = peakW > 0 && w.totalTokens > 0
           ? Math.max(12, Math.round((w.totalTokens / peakW) * 100))
           : 7;
         bar.style.height = pct + '%';
-        const rangeStr = w.startDate + ' ~ ' + w.endDate;
         const tip = w.totalTokens > 0
           ? rangeStr + ' · ' + fmtTokens(w.totalTokens) + ' tokens'
           : rangeStr + ' · ' + t('noUsage');
@@ -1596,6 +1653,15 @@ export function renderMonitorHtml(viewMode = 'aux') {
             : rangeStr + ' · ' + t('noUsage');
         });
         bar.addEventListener('mouseleave', hideHmTooltip);
+        bar.addEventListener('click', () => {
+          if (selectedStatsPeriod && selectedStatsPeriod.type === 'week' && selectedStatsPeriod.key === rangeStr) {
+            selectedStatsPeriod = null;
+          } else {
+            selectedStatsPeriod = { type: 'week', key: rangeStr, label: rangeStr };
+          }
+          renderHeatmap(heatmap);
+          renderModelBreakdown();
+        });
         col.appendChild(bar);
         wrap.appendChild(col);
       }
@@ -1604,9 +1670,156 @@ export function renderMonitorHtml(viewMode = 'aux') {
 
     const scrollEl = el('hmScroll');
     if (scrollEl) {
-      scrollEl.scrollLeft = scrollEl.scrollWidth;
+      if (!selectedStatsPeriod) {
+        scrollEl.scrollLeft = scrollEl.scrollWidth;
+      }
       scrollEl.onscroll = hideHmTooltip;
     }
+  }
+
+  function resolveSelectedModels() {
+    if (!lastStatsData) return { label: t('allTimeScope'), models: [], isFiltered: false };
+    if (!selectedStatsPeriod) {
+      return {
+        label: t('allTimeScope'),
+        models: Array.isArray(lastStatsData.modelBreakdown) ? lastStatsData.modelBreakdown : [],
+        isFiltered: false,
+      };
+    }
+    const hm = lastStatsData.heatmap;
+    if (selectedStatsPeriod.type === 'day' && hm && Array.isArray(hm.weeks)) {
+      for (const w of hm.weeks) {
+        for (const d of (w.days || [])) {
+          if (d.date === selectedStatsPeriod.key) {
+            return {
+              label: d.date,
+              models: Array.isArray(d.models) ? d.models : [],
+              isFiltered: true,
+            };
+          }
+        }
+      }
+    }
+    if (selectedStatsPeriod.type === 'week' && hm && Array.isArray(hm.weeklySeries)) {
+      for (const w of hm.weeklySeries) {
+        const rangeStr = w.startDate + ' ~ ' + w.endDate;
+        if (rangeStr === selectedStatsPeriod.key) {
+          return {
+            label: rangeStr,
+            models: Array.isArray(w.models) ? w.models : [],
+            isFiltered: true,
+          };
+        }
+      }
+    }
+    return { label: selectedStatsPeriod.label, models: [], isFiltered: true };
+  }
+
+  function renderModelBreakdown() {
+    const bar = el('modelBreakdownBar');
+    const list = el('modelBreakdownList');
+    const badge = el('modelScopeBadge');
+    const resetBtn = el('modelScopeReset');
+    if (!bar || !list || !badge || !resetBtn) return;
+
+    while (bar.firstChild) bar.removeChild(bar.firstChild);
+    while (list.firstChild) list.removeChild(list.firstChild);
+
+    const { label, models, isFiltered } = resolveSelectedModels();
+    badge.textContent = label;
+    resetBtn.style.display = isFiltered ? '' : 'none';
+
+    if (!models || models.length === 0) {
+      const empty = document.createElement('div');
+      empty.className = 'kv-sub';
+      empty.textContent = t('noModelData');
+      list.appendChild(empty);
+      return;
+    }
+
+    const total = models.reduce((acc, m) => acc + (m.totalTokens || 0), 0);
+    if (total <= 0) return;
+
+    models.forEach((m, idx) => {
+      const color = PALETTE[idx % PALETTE.length];
+      const pct = (m.totalTokens / total) * 100;
+
+      const seg = document.createElement('div');
+      seg.className = 'bar-seg';
+      seg.style.width = Math.min(100, pct).toFixed(3) + '%';
+      seg.style.background = color;
+      const tipText = m.model + ' · ' + fmtTokens(m.totalTokens) + ' (' + pct.toFixed(1) + '%)';
+      seg.addEventListener('mouseenter', () => showHmTooltip(seg, tipText));
+      seg.addEventListener('mouseleave', hideHmTooltip);
+      bar.appendChild(seg);
+
+      const isOpen = expandedModelKeys.has(m.model);
+      const wrap = document.createElement('div');
+      wrap.className = 'bd-row-wrap';
+
+      const row = document.createElement('div');
+      row.className = 'bd-row model-row expandable';
+
+      const nameEl = document.createElement('div');
+      nameEl.className = 'bd-name';
+      const sw = document.createElement('span');
+      sw.className = 'swatch';
+      sw.style.background = color;
+      const nameTxt = document.createElement('span');
+      nameTxt.className = 'bd-name-txt';
+      nameTxt.textContent = m.model;
+      const chev = document.createElement('span');
+      chev.className = 'bd-chev' + (isOpen ? ' open' : '');
+      chev.textContent = '▸';
+      nameEl.appendChild(sw);
+      nameEl.appendChild(nameTxt);
+      nameEl.appendChild(chev);
+
+      const track = document.createElement('div');
+      track.className = 'bd-bar-track';
+      const fill = document.createElement('div');
+      fill.className = 'bd-bar-fill';
+      fill.style.width = Math.min(100, Math.max(1.5, pct)).toFixed(1) + '%';
+      fill.style.background = color;
+      track.appendChild(fill);
+
+      const val = document.createElement('div');
+      val.className = 'bd-val';
+      val.textContent = fmtTokens(m.totalTokens) + ' · ' + pct.toFixed(1) + '%';
+
+      row.appendChild(nameEl);
+      row.appendChild(track);
+      row.appendChild(val);
+      wrap.appendChild(row);
+
+      const detailBox = document.createElement('div');
+      detailBox.className = 'bd-children';
+      detailBox.style.display = isOpen ? 'flex' : 'none';
+      const dRow = document.createElement('div');
+      dRow.className = 'bd-child';
+      dRow.textContent = dict().modelDetailFmt(
+        fmtTokens(m.inputTokens),
+        fmtTokens(m.cacheReadTokens),
+        fmtTokens(m.outputTokens),
+        m.callCount || 0,
+      );
+      detailBox.appendChild(dRow);
+      wrap.appendChild(detailBox);
+
+      row.addEventListener('click', () => {
+        if (expandedModelKeys.has(m.model)) {
+          expandedModelKeys.delete(m.model);
+          detailBox.style.display = 'none';
+          chev.classList.remove('open');
+        } else {
+          expandedModelKeys.add(m.model);
+          detailBox.style.display = 'flex';
+          chev.classList.add('open');
+        }
+      });
+
+      list.appendChild(wrap);
+    });
   }
 
   function renderStats(data) {
@@ -1624,6 +1837,7 @@ export function renderMonitorHtml(viewMode = 'aux') {
     el('kpiLongestStreak').textContent = s.longestStreakDays + t('daysUnit');
     el('kpiCurrentStreak').textContent = s.currentStreakDays + t('daysUnit');
     renderHeatmap(data.heatmap);
+    renderModelBreakdown();
     el('updatedAt').textContent = t('statsAt') + new Date(data.timestamp).toLocaleTimeString();
   }
 
@@ -1657,16 +1871,26 @@ export function renderMonitorHtml(viewMode = 'aux') {
 
   el('modeDaily').addEventListener('click', () => {
     heatmapMode = 'daily';
+    selectedStatsPeriod = null;
     el('modeDaily').classList.add('active');
     el('modeWeekly').classList.remove('active');
     if (lastStatsData?.heatmap) renderHeatmap(lastStatsData.heatmap);
+    renderModelBreakdown();
   });
 
   el('modeWeekly').addEventListener('click', () => {
     heatmapMode = 'weekly';
+    selectedStatsPeriod = null;
     el('modeWeekly').classList.add('active');
     el('modeDaily').classList.remove('active');
     if (lastStatsData?.heatmap) renderHeatmap(lastStatsData.heatmap);
+    renderModelBreakdown();
+  });
+
+  el('modelScopeReset').addEventListener('click', () => {
+    selectedStatsPeriod = null;
+    if (lastStatsData?.heatmap) renderHeatmap(lastStatsData.heatmap);
+    renderModelBreakdown();
   });
 
   async function poll() {
