@@ -154,7 +154,19 @@ function modelMapToSortedList(modelMap) {
     .sort((a, b) => b.totalTokens - a.totalTokens);
 }
 
-function summarizeTrajectoryMetadata(metaResp, createdTime, lastModifiedTime, steps = null, modelLabelMap = null) {
+function extractEntryMessageId(cm, u) {
+  const id = u?.messageId || u?.responseId || u?.providerAssignedMessageId || cm?.messageId || '';
+  return typeof id === 'string' && id.trim() ? id.trim() : '';
+}
+
+function summarizeTrajectoryMetadata(
+  metaResp,
+  createdTime,
+  lastModifiedTime,
+  steps = null,
+  modelLabelMap = null,
+  seenMessageIds = null,
+) {
   const list = Array.isArray(metaResp?.generatorMetadata)
     ? metaResp.generatorMetadata
     : [];
@@ -169,11 +181,23 @@ function summarizeTrajectoryMetadata(metaResp, createdTime, lastModifiedTime, st
   let callCount = 0;
   let modelTimeSec = 0;
   const dailyBuckets = {};
+  const ownedMessageIds = [];
+  const localSeen = new Set();
 
   for (const entry of list) {
     const cm = entry?.chatModel;
     if (!cm) continue;
     const u = cm.usage || {};
+    const msgId = extractEntryMessageId(cm, u);
+    if (msgId) {
+      if ((seenMessageIds && seenMessageIds.has(msgId)) || localSeen.has(msgId)) {
+        continue;
+      }
+      localSeen.add(msgId);
+      ownedMessageIds.push(msgId);
+      if (seenMessageIds) seenMessageIds.add(msgId);
+    }
+
     const inp = toNum(u.inputTokens);
     const cac = toNum(u.cacheReadTokens);
     const out = toNum(u.outputTokens);
@@ -224,7 +248,9 @@ function summarizeTrajectoryMetadata(metaResp, createdTime, lastModifiedTime, st
     lastModifiedTime: lastModifiedTime || '',
     dayKey: fallbackDayKey,
     dailyBuckets,
+    ownedMessageIds,
     hasModelBreakdown: true,
+    hasDedupV2: true,
     durationSec: spanSec > 0 ? spanSec : Math.round(modelTimeSec),
     totalTokens: inputTokens + cacheReadTokens + outputTokens,
     inputTokens,
@@ -411,24 +437,31 @@ export async function getTokenStats(forceRefresh = false) {
     const modelLabelMap = extractModelLabelMap(userRes?.userStatus);
     const summaries = allResp?.trajectorySummaries || {};
 
+    const orderedEntries = Object.entries(summaries)
+      .map(([id, info]) => ({
+        id,
+        created: info?.createdTime || '',
+        mod: info?.lastModifiedTime || '',
+      }))
+      .sort((a, b) => (a.created || '').localeCompare(b.created || ''));
+
     const toFetch = [];
-    for (const [id, info] of Object.entries(summaries)) {
-      const prev = store.conversations[id];
-      const mod = info?.lastModifiedTime || '';
-      const created = info?.createdTime || '';
+    for (const item of orderedEntries) {
+      const prev = store.conversations[item.id];
       if (
         !prev ||
-        prev.lastModifiedTime !== mod ||
+        prev.lastModifiedTime !== item.mod ||
         prev.totalTokens === undefined ||
         !prev.dailyBuckets ||
-        !prev.hasModelBreakdown
+        !prev.hasModelBreakdown ||
+        !prev.hasDedupV2
       ) {
-        toFetch.push({ id, created, mod });
+        toFetch.push(item);
       }
     }
 
     if (toFetch.length > 0) {
-      let dirty = false;
+      const fetchedById = new Map();
       await mapWithConcurrency(toFetch, MAX_CONCURRENCY, async ({ id, created, mod }) => {
         try {
           const createdDay = parseDayKeyFromIso(created);
@@ -438,29 +471,49 @@ export async function getTokenStats(forceRefresh = false) {
           const metaPromise = callLsRpc(
             'GetCascadeTrajectoryGeneratorMetadata',
             { cascadeId: id },
-            6000,
+            8000,
           );
-          const trajPromise = isCrossDay
-            ? callLsRpc('GetCascadeTrajectory', { cascadeId: id }, 12000).catch(() => null)
+          const stepsPromise = isCrossDay
+            ? callLsRpc('GetCascadeTrajectorySteps', { cascadeId: id }, 15000).catch(() => null)
             : Promise.resolve(null);
 
-          const [metaResp, trajResp] = await Promise.all([metaPromise, trajPromise]);
-          const steps = Array.isArray(trajResp?.trajectory?.steps)
-            ? trajResp.trajectory.steps
-            : null;
-
-          store.conversations[id] = summarizeTrajectoryMetadata(
-            metaResp,
-            created,
-            mod,
-            steps,
-            modelLabelMap,
-          );
-          dirty = true;
+          const [metaResp, stepsResp] = await Promise.all([metaPromise, stepsPromise]);
+          const steps = Array.isArray(stepsResp?.steps) ? stepsResp.steps : null;
+          fetchedById.set(id, { metaResp, steps, created, mod });
         } catch {
           // Skip transient error for a single trajectory
         }
       });
+
+      // Deduplicate shared messageIds across forked conversations in chronological (createdTime) order
+      const seenMessageIds = new Set();
+      const activeIdSet = new Set(orderedEntries.map((e) => e.id));
+      for (const [id, rec] of Object.entries(store.conversations)) {
+        if (!activeIdSet.has(id) && Array.isArray(rec?.ownedMessageIds)) {
+          for (const mid of rec.ownedMessageIds) seenMessageIds.add(mid);
+        }
+      }
+
+      let dirty = false;
+      for (const item of orderedEntries) {
+        const fetched = fetchedById.get(item.id);
+        if (fetched) {
+          store.conversations[item.id] = summarizeTrajectoryMetadata(
+            fetched.metaResp,
+            fetched.created,
+            fetched.mod,
+            fetched.steps,
+            modelLabelMap,
+            seenMessageIds,
+          );
+          dirty = true;
+        } else {
+          const prev = store.conversations[item.id];
+          if (Array.isArray(prev?.ownedMessageIds)) {
+            for (const mid of prev.ownedMessageIds) seenMessageIds.add(mid);
+          }
+        }
+      }
       if (dirty) {
         saveStore(store);
       }
