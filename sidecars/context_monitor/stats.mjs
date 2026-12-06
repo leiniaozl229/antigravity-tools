@@ -11,6 +11,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { callLsRpc, toNum } from './telemetry.mjs';
+import { loadPricingOverrides, resolveModelRate, computeTokenCost } from './pricing.mjs';
 
 const STATS_FILE_NAME = 'token-stats-v1.json';
 const CACHE_TTL_MS = 15_000;
@@ -18,6 +19,11 @@ const MAX_CONCURRENCY = 4;
 
 let lastRefreshMs = 0;
 let cachedResponse = null;
+
+export function invalidateStatsCache() {
+  lastRefreshMs = 0;
+  cachedResponse = null;
+}
 
 function getDataDir() {
   const envDir = process.env.ANTIGRAVITY_EXECUTABLE_DATA_DIR;
@@ -140,16 +146,29 @@ function mergeModelBucket(targetMap, modelName, src) {
   dst.callCount += toNum(src.callCount);
 }
 
-function modelMapToSortedList(modelMap) {
+function modelMapToSortedList(modelMap, pricingOverrides = null) {
   return Object.entries(modelMap || {})
-    .map(([model, v]) => ({
-      model,
-      totalTokens: toNum(v.totalTokens),
-      inputTokens: toNum(v.inputTokens),
-      cacheReadTokens: toNum(v.cacheReadTokens),
-      outputTokens: toNum(v.outputTokens),
-      callCount: toNum(v.callCount),
-    }))
+    .map(([model, v]) => {
+      const inputTokens = toNum(v.inputTokens);
+      const cacheReadTokens = toNum(v.cacheReadTokens);
+      const outputTokens = toNum(v.outputTokens);
+      const rate = resolveModelRate(model, pricingOverrides);
+      const cost = computeTokenCost(inputTokens, cacheReadTokens, outputTokens, rate);
+      return {
+        model,
+        totalTokens: toNum(v.totalTokens),
+        inputTokens,
+        cacheReadTokens,
+        outputTokens,
+        callCount: toNum(v.callCount),
+        rate,
+        costUsd: cost.costUsd,
+        savedUsd: cost.savedUsd,
+        inputCostUsd: cost.inputCostUsd,
+        cacheCostUsd: cost.cacheCostUsd,
+        outputCostUsd: cost.outputCostUsd,
+      };
+    })
     .filter((m) => m.totalTokens > 0)
     .sort((a, b) => b.totalTokens - a.totalTokens);
 }
@@ -327,7 +346,7 @@ function computeStreaks(dailyMap) {
   return { longestStreakDays: longest, currentStreakDays: current };
 }
 
-function buildHeatmapData(dailyMap, peakDailyTokens) {
+function buildHeatmapData(dailyMap, peakDailyTokens, pricingOverrides = null) {
   const today = new Date();
   today.setHours(0, 0, 0, 0);
 
@@ -382,16 +401,26 @@ function buildHeatmapData(dailyMap, peakDailyTokens) {
         }
       }
 
+      const dayModels = rec && rec.models ? modelMapToSortedList(rec.models, pricingOverrides) : [];
+      const dayCostUsd = dayModels.reduce((acc, m) => acc + m.costUsd, 0);
+      const daySavedUsd = dayModels.reduce((acc, m) => acc + m.savedUsd, 0);
+
       days.push({
         date: key,
         tokens,
         inputTokens: rec ? rec.inputTokens : 0,
         cacheReadTokens: rec ? rec.cacheReadTokens : 0,
         outputTokens: rec ? rec.outputTokens : 0,
+        costUsd: dayCostUsd,
+        savedUsd: daySavedUsd,
         level: isFuture ? -1 : quantizeLevel(tokens, peakDailyTokens),
-        models: rec && rec.models ? modelMapToSortedList(rec.models) : [],
+        models: dayModels,
       });
     }
+
+    const weekModelsList = modelMapToSortedList(weekModels, pricingOverrides);
+    const weekCostUsd = weekModelsList.reduce((acc, m) => acc + m.costUsd, 0);
+    const weekSavedUsd = weekModelsList.reduce((acc, m) => acc + m.savedUsd, 0);
 
     weeks.push({
       startDate: days[0].date,
@@ -400,8 +429,10 @@ function buildHeatmapData(dailyMap, peakDailyTokens) {
       inputTokens: weekInput,
       cacheReadTokens: weekCache,
       outputTokens: weekOutput,
+      costUsd: weekCostUsd,
+      savedUsd: weekSavedUsd,
       activeDays,
-      models: modelMapToSortedList(weekModels),
+      models: weekModelsList,
       days,
     });
   }
@@ -414,6 +445,8 @@ function buildHeatmapData(dailyMap, peakDailyTokens) {
     inputTokens: w.inputTokens,
     cacheReadTokens: w.cacheReadTokens,
     outputTokens: w.outputTokens,
+    costUsd: w.costUsd,
+    savedUsd: w.savedUsd,
     activeDays: w.activeDays,
     models: w.models,
     level: quantizeLevel(w.totalTokens, peakWeeklyTokens),
@@ -587,9 +620,12 @@ export async function getTokenStats(forceRefresh = false) {
       if (d.totalTokens > peakDailyTokens) peakDailyTokens = d.totalTokens;
     }
 
+    const pricingOverrides = loadPricingOverrides();
     const { longestStreakDays, currentStreakDays } = computeStreaks(dailyMap);
-    const heatmap = buildHeatmapData(dailyMap, peakDailyTokens);
-    const modelBreakdown = modelMapToSortedList(overallModels);
+    const heatmap = buildHeatmapData(dailyMap, peakDailyTokens, pricingOverrides);
+    const modelBreakdown = modelMapToSortedList(overallModels, pricingOverrides);
+    const totalCostUsd = modelBreakdown.reduce((acc, m) => acc + m.costUsd, 0);
+    const totalSavedUsd = modelBreakdown.reduce((acc, m) => acc + m.savedUsd, 0);
     const totalPromptTokens = totalInputTokens + totalCacheReadTokens;
     const globalCacheHitRate =
       totalPromptTokens > 0 ? (totalCacheReadTokens / totalPromptTokens) * 100 : null;
@@ -604,6 +640,8 @@ export async function getTokenStats(forceRefresh = false) {
         totalCacheReadTokens,
         totalOutputTokens,
         globalCacheHitRate,
+        totalCostUsd,
+        totalSavedUsd,
         peakDailyTokens,
         longestTaskDurationSec,
         longestStreakDays,
@@ -611,6 +649,7 @@ export async function getTokenStats(forceRefresh = false) {
         totalConversations,
       },
       modelBreakdown,
+      pricingOverrides,
       heatmap,
     };
     lastRefreshMs = now;

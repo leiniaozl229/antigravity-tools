@@ -520,7 +520,56 @@ export function renderMonitorHtml(viewMode = 'aux') {
     border-radius: 999px;
   }
   .bd-row.model-row {
-    grid-template-columns: minmax(150px, 215px) 1fr 104px;
+    grid-template-columns: minmax(145px, 205px) 1fr 142px;
+  }
+  .pricing-panel {
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 10px 12px;
+    display: none;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .pricing-panel.open { display: flex; }
+  .pricing-grid {
+    display: grid;
+    grid-template-columns: minmax(120px, 1fr) 64px 64px 64px;
+    gap: 6px 8px;
+    align-items: center;
+    font-size: 11px;
+  }
+  .pricing-head {
+    color: var(--muted);
+    font-weight: 600;
+  }
+  .pricing-input {
+    width: 100%;
+    background: var(--card);
+    color: var(--text);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 3px 6px;
+    font-size: 11px;
+    font-family: inherit;
+    font-variant-numeric: tabular-nums;
+    text-align: right;
+  }
+  .pricing-input:focus {
+    outline: none;
+    border-color: var(--accent);
+  }
+  .pricing-actions {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+    padding-top: 4px;
+    border-top: 1px solid var(--border);
+  }
+  .pricing-note {
+    font-size: 11px;
+    color: var(--muted);
   }
   .hm-wbar.lv-1 { background: var(--hm-1); }
   .hm-wbar.lv-2 { background: var(--hm-2); }
@@ -703,7 +752,7 @@ export function renderMonitorHtml(viewMode = 'aux') {
         <div class="kv">
           <div class="kv-label" data-i18n="sessionTotal">累计总 Token</div>
           <div id="sessionTotalVal" class="kv-val">—</div>
-          <div class="kv-sub" data-i18n="inclCacheSub">含缓存读取</div>
+          <div id="sessionTotalSub" class="kv-sub" data-i18n="inclCacheSub">含缓存读取</div>
         </div>
         <div class="kv">
           <div class="kv-label" data-i18n="sessionInput">累计新输入</div>
@@ -791,13 +840,35 @@ export function renderMonitorHtml(viewMode = 'aux') {
 
     <section class="card">
       <div class="card-head">
-        <span class="card-title" data-i18n="modelBreakdownTitle">模型用量分布</span>
+        <span class="card-title" data-i18n="modelBreakdownTitle">模型用量与计费</span>
         <div class="model-scope-wrap">
           <span id="modelScopeBadge" class="badge">全部累计</span>
           <button id="modelScopeReset" class="scope-reset-btn" type="button" style="display:none" data-i18n="resetScope">查看全部</button>
+          <button id="pricingToggleBtn" class="scope-reset-btn" type="button" data-i18n="pricingBtn">单价</button>
         </div>
       </div>
-      <div id="modelScopeCacheMeta" class="kv-sub" style="margin-top:-4px;"></div>
+      <div id="pricingPanel" class="pricing-panel">
+        <div id="pricingGrid" class="pricing-grid"></div>
+        <div class="pricing-actions">
+          <span class="pricing-note" data-i18n="pricingNote">参考 API 单价（USD / 1M tokens）</span>
+          <div class="model-scope-wrap">
+            <button id="pricingResetBtn" class="scope-reset-btn" type="button" data-i18n="pricingReset">恢复默认</button>
+            <button id="pricingSaveBtn" class="scope-reset-btn" type="button" data-i18n="pricingSave">保存</button>
+          </div>
+        </div>
+      </div>
+      <div class="kv-grid">
+        <div class="kv">
+          <div class="kv-label" data-i18n="estApiCost">估算 API 费用</div>
+          <div id="scopeCostVal" class="kv-val">—</div>
+          <div id="scopeCostSub" class="kv-sub">—</div>
+        </div>
+        <div class="kv">
+          <div class="kv-label" data-i18n="cacheSaved">缓存已节省</div>
+          <div id="scopeSavedVal" class="kv-val" style="color:var(--ok)">—</div>
+          <div id="modelScopeCacheMeta" class="kv-sub">—</div>
+        </div>
+      </div>
       <div id="modelBreakdownBar" class="bar-track"></div>
       <div id="modelBreakdownList" class="breakdown-list"></div>
     </section>
@@ -888,19 +959,31 @@ export function renderMonitorHtml(viewMode = 'aux') {
       modeWeekly: '每周',
       hmHoverDaily: '悬停查看详情，点击筛选当日模型分布',
       hmHoverWeekly: '悬停查看详情，点击筛选当周模型分布',
-      modelBreakdownTitle: '模型用量分布',
+      modelBreakdownTitle: '模型用量与计费',
       allTimeScope: '全部累计',
       resetScope: '查看全部',
+      pricingBtn: '单价',
+      pricingNote: '参考 API 单价（USD / 1M tokens）',
+      pricingReset: '恢复默认',
+      pricingSave: '保存',
+      pricingColModel: '模型',
+      pricingColIn: '输入',
+      pricingColCache: '缓存',
+      pricingColOut: '输出',
+      estApiCost: '估算 API 费用',
+      cacheSaved: '缓存已节省',
       noModelData: '该时段无使用记录',
+      sessionCostSubFmt: (cost) => '含缓存 · 约 ' + cost,
+      scopeCostSubFmt: (inp, cac, out) => '输入 ' + inp + ' · 缓存 ' + cac + ' · 输出 ' + out,
       scopeCacheFmt: (pct, cac, inp) =>
-        '缓存命中率 ' + pct + ' · 缓存读取 ' + cac + ' / 新输入 ' + inp,
-      modelDetailFmt: (pct, inp, cac, out, calls) =>
-        '命中率 ' + pct + ' · 新输入 ' + inp + ' · 缓存 ' + cac + ' · 输出 ' + out + ' · ' + calls + ' 次调用',
+        '命中率 ' + pct + ' · 缓存 ' + cac + ' / 新输入 ' + inp,
+      modelDetailFmt: (pct, rateStr, inpC, cacC, outC, savedC, calls) =>
+        '命中率 ' + pct + ' · 单价 ' + rateStr + ' · 输入 ' + inpC + ' + 缓存 ' + cacC + ' + 输出 ' + outC + ' · 省 ' + savedC + ' · ' + calls + ' 次',
       noUsage: '无使用记录',
-      hmDayDetail: (date, tot, hit, inp, cac, out) =>
-        date + ' · 总计 ' + tot + ' · 命中率 ' + hit + '（输入 ' + inp + ' / 缓存 ' + cac + ' / 输出 ' + out + '）',
-      hmWeekDetail: (range, tot, hit, days) =>
-        range + ' · 总计 ' + tot + ' · 命中率 ' + hit + '（活跃 ' + days + ' 天）',
+      hmDayDetail: (date, tot, cost, hit, inp, cac, out) =>
+        date + ' · ' + tot + ' · 约 ' + cost + ' · 命中率 ' + hit + '（输入 ' + inp + ' / 缓存 ' + cac + ' / 输出 ' + out + '）',
+      hmWeekDetail: (range, tot, cost, hit, days) =>
+        range + ' · ' + tot + ' · 约 ' + cost + ' · 命中率 ' + hit + '（活跃 ' + days + ' 天）',
       less: '少',
       more: '多',
       footerLocal: '100% 本地回环 · 零外网',
@@ -1002,19 +1085,31 @@ export function renderMonitorHtml(viewMode = 'aux') {
       modeWeekly: 'Weekly',
       hmHoverDaily: 'Hover for details, click to filter by day',
       hmHoverWeekly: 'Hover for details, click to filter by week',
-      modelBreakdownTitle: 'Usage by Model',
+      modelBreakdownTitle: 'Usage & Est. API Cost',
       allTimeScope: 'All Time',
       resetScope: 'Reset',
+      pricingBtn: 'Rates',
+      pricingNote: 'Ref. API rates (USD / 1M tokens)',
+      pricingReset: 'Reset',
+      pricingSave: 'Save',
+      pricingColModel: 'Model',
+      pricingColIn: 'Input',
+      pricingColCache: 'Cache',
+      pricingColOut: 'Output',
+      estApiCost: 'Est. API Cost',
+      cacheSaved: 'Cache Savings',
       noModelData: 'No usage in this period',
+      sessionCostSubFmt: (cost) => 'Incl. cache · ~' + cost,
+      scopeCostSubFmt: (inp, cac, out) => 'In ' + inp + ' · Cache ' + cac + ' · Out ' + out,
       scopeCacheFmt: (pct, cac, inp) =>
-        'Cache Hit ' + pct + ' · Cache Read ' + cac + ' / New Input ' + inp,
-      modelDetailFmt: (pct, inp, cac, out, calls) =>
-        'Hit ' + pct + ' · In ' + inp + ' · Cache ' + cac + ' · Out ' + out + ' · ' + calls + ' calls',
+        'Hit ' + pct + ' · Cache ' + cac + ' / In ' + inp,
+      modelDetailFmt: (pct, rateStr, inpC, cacC, outC, savedC, calls) =>
+        'Hit ' + pct + ' · Rate ' + rateStr + ' · In ' + inpC + ' + Cache ' + cacC + ' + Out ' + outC + ' · Saved ' + savedC + ' · ' + calls + ' calls',
       noUsage: 'No usage',
-      hmDayDetail: (date, tot, hit, inp, cac, out) =>
-        date + ' · Total ' + tot + ' · Hit ' + hit + ' (In ' + inp + ' / Cache ' + cac + ' / Out ' + out + ')',
-      hmWeekDetail: (range, tot, hit, days) =>
-        range + ' · Total ' + tot + ' · Hit ' + hit + ' (' + days + ' active days)',
+      hmDayDetail: (date, tot, cost, hit, inp, cac, out) =>
+        date + ' · ' + tot + ' · ~' + cost + ' · Hit ' + hit + ' (In ' + inp + ' / Cache ' + cac + ' / Out ' + out + ')',
+      hmWeekDetail: (range, tot, cost, hit, days) =>
+        range + ' · ' + tot + ' · ~' + cost + ' · Hit ' + hit + ' (' + days + ' active days)',
       less: 'Less',
       more: 'More',
       footerLocal: '100% Loopback · Offline',
@@ -1522,6 +1617,12 @@ export function renderMonitorHtml(viewMode = 'aux') {
       const totPrompt = tot.inputTokens + tot.cacheReadTokens;
       const totCachePct = totPrompt > 0 ? ((tot.cacheReadTokens / totPrompt) * 100).toFixed(1) + '%' : '0%';
       el('sessionTotalVal').textContent = fmtTokens(allSum);
+      const sessCostSub = el('sessionTotalSub');
+      if (sessCostSub) {
+        sessCostSub.textContent = typeof tot.costUsd === 'number' && Number.isFinite(tot.costUsd)
+          ? dict().sessionCostSubFmt(fmtUsd(tot.costUsd))
+          : t('inclCacheSub');
+      }
       el('sessionCacheHitVal').textContent = totCachePct;
       el('sessionCacheReadSub').textContent = t('cacheReadPrefix') + fmtTokens(tot.cacheReadTokens);
       el('sessionInputVal').textContent = fmtTokens(tot.inputTokens);
@@ -1555,6 +1656,15 @@ export function renderMonitorHtml(viewMode = 'aux') {
       if (idx >= 0 && idx < 12) return months[idx];
     }
     return m?.label || '';
+  }
+
+  function fmtUsd(val) {
+    if (typeof val !== 'number' || !Number.isFinite(val)) return '—';
+    if (val >= 1000) return '$' + Math.round(val).toLocaleString('en-US');
+    if (val >= 10) return '$' + val.toFixed(1);
+    if (val >= 0.01) return '$' + val.toFixed(2);
+    if (val > 0) return '<$0.01';
+    return '$0.00';
   }
 
   function fmtCacheRate(cacheRead, input) {
@@ -1619,7 +1729,7 @@ export function renderMonitorHtml(viewMode = 'aux') {
             const isSel = selectedStatsPeriod && selectedStatsPeriod.type === 'day' && selectedStatsPeriod.key === d.date;
             dot.className = 'hm-dot' + (d.level > 0 ? ' lv-' + d.level : '') + (isSel ? ' selected' : '');
             const tip = d.tokens > 0
-              ? d.date + ' · ' + fmtTokens(d.tokens) + ' tokens'
+              ? d.date + ' · ' + fmtTokens(d.tokens) + ' · ' + fmtUsd(d.costUsd || 0)
               : d.date + ' · ' + t('noUsage');
             dot.addEventListener('mouseenter', () => {
               showHmTooltip(dot, tip);
@@ -1627,6 +1737,7 @@ export function renderMonitorHtml(viewMode = 'aux') {
                 ? dict().hmDayDetail(
                     d.date,
                     fmtTokens(d.tokens),
+                    fmtUsd(d.costUsd || 0),
                     fmtCacheRate(d.cacheReadTokens, d.inputTokens),
                     fmtTokens(d.inputTokens),
                     fmtTokens(d.cacheReadTokens),
@@ -1667,7 +1778,7 @@ export function renderMonitorHtml(viewMode = 'aux') {
           : 7;
         bar.style.height = pct + '%';
         const tip = w.totalTokens > 0
-          ? rangeStr + ' · ' + fmtTokens(w.totalTokens) + ' tokens'
+          ? rangeStr + ' · ' + fmtTokens(w.totalTokens) + ' · ' + fmtUsd(w.costUsd || 0)
           : rangeStr + ' · ' + t('noUsage');
         bar.addEventListener('mouseenter', () => {
           showHmTooltip(bar, tip);
@@ -1675,6 +1786,7 @@ export function renderMonitorHtml(viewMode = 'aux') {
             ? dict().hmWeekDetail(
                 rangeStr,
                 fmtTokens(w.totalTokens),
+                fmtUsd(w.costUsd || 0),
                 fmtCacheRate(w.cacheReadTokens, w.inputTokens),
                 w.activeDays,
               )
@@ -1743,12 +1855,55 @@ export function renderMonitorHtml(viewMode = 'aux') {
     return { label: selectedStatsPeriod.label, models: [], isFiltered: true };
   }
 
+  function renderPricingEditor() {
+    const grid = el('pricingGrid');
+    if (!grid || !lastStatsData) return;
+    while (grid.firstChild) grid.removeChild(grid.firstChild);
+
+    const headers = [t('pricingColModel'), t('pricingColIn'), t('pricingColCache'), t('pricingColOut')];
+    headers.forEach((h, idx) => {
+      const cell = document.createElement('div');
+      cell.className = 'pricing-head';
+      if (idx > 0) cell.style.textAlign = 'right';
+      cell.textContent = h;
+      grid.appendChild(cell);
+    });
+
+    const models = Array.isArray(lastStatsData.modelBreakdown) ? lastStatsData.modelBreakdown : [];
+    for (const m of models) {
+      const lbl = document.createElement('div');
+      lbl.className = 'bd-name-txt';
+      lbl.textContent = m.model;
+      grid.appendChild(lbl);
+
+      const fields = [
+        ['inputPer1M', m.rate?.inputPer1M ?? 1.25],
+        ['cacheReadPer1M', m.rate?.cacheReadPer1M ?? 0.125],
+        ['outputPer1M', m.rate?.outputPer1M ?? 10],
+      ];
+      for (const [field, val] of fields) {
+        const inp = document.createElement('input');
+        inp.type = 'number';
+        inp.step = 'any';
+        inp.min = '0';
+        inp.className = 'pricing-input';
+        inp.dataset.model = m.model;
+        inp.dataset.field = field;
+        inp.value = String(val);
+        grid.appendChild(inp);
+      }
+    }
+  }
+
   function renderModelBreakdown() {
     const bar = el('modelBreakdownBar');
     const list = el('modelBreakdownList');
     const badge = el('modelScopeBadge');
     const resetBtn = el('modelScopeReset');
     const cacheMeta = el('modelScopeCacheMeta');
+    const costVal = el('scopeCostVal');
+    const costSub = el('scopeCostSub');
+    const savedVal = el('scopeSavedVal');
     if (!bar || !list || !badge || !resetBtn) return;
 
     while (bar.firstChild) bar.removeChild(bar.firstChild);
@@ -1759,6 +1914,9 @@ export function renderMonitorHtml(viewMode = 'aux') {
     resetBtn.style.display = isFiltered ? '' : 'none';
 
     if (!models || models.length === 0) {
+      if (costVal) costVal.textContent = '$0.00';
+      if (costSub) costSub.textContent = '—';
+      if (savedVal) savedVal.textContent = '$0.00';
       if (cacheMeta) cacheMeta.textContent = '';
       const empty = document.createElement('div');
       empty.className = 'kv-sub';
@@ -1775,6 +1933,21 @@ export function renderMonitorHtml(viewMode = 'aux') {
 
     const scopeIn = models.reduce((acc, m) => acc + (m.inputTokens || 0), 0);
     const scopeCache = models.reduce((acc, m) => acc + (m.cacheReadTokens || 0), 0);
+    const scopeCost = models.reduce((acc, m) => acc + (m.costUsd || 0), 0);
+    const scopeSaved = models.reduce((acc, m) => acc + (m.savedUsd || 0), 0);
+    const scopeInCost = models.reduce((acc, m) => acc + (m.inputCostUsd || 0), 0);
+    const scopeCacheCost = models.reduce((acc, m) => acc + (m.cacheCostUsd || 0), 0);
+    const scopeOutCost = models.reduce((acc, m) => acc + (m.outputCostUsd || 0), 0);
+
+    if (costVal) costVal.textContent = fmtUsd(scopeCost);
+    if (costSub) {
+      costSub.textContent = dict().scopeCostSubFmt(
+        fmtUsd(scopeInCost),
+        fmtUsd(scopeCacheCost),
+        fmtUsd(scopeOutCost),
+      );
+    }
+    if (savedVal) savedVal.textContent = fmtUsd(scopeSaved);
     if (cacheMeta) {
       cacheMeta.textContent = dict().scopeCacheFmt(
         fmtCacheRate(scopeCache, scopeIn),
@@ -1791,7 +1964,7 @@ export function renderMonitorHtml(viewMode = 'aux') {
       seg.className = 'bar-seg';
       seg.style.width = Math.min(100, pct).toFixed(3) + '%';
       seg.style.background = color;
-      const tipText = m.model + ' · ' + fmtTokens(m.totalTokens) + ' (' + pct.toFixed(1) + '%)';
+      const tipText = m.model + ' · ' + fmtUsd(m.costUsd || 0) + ' · ' + fmtTokens(m.totalTokens) + ' (' + pct.toFixed(1) + '%)';
       seg.addEventListener('mouseenter', () => showHmTooltip(seg, tipText));
       seg.addEventListener('mouseleave', hideHmTooltip);
       bar.appendChild(seg);
@@ -1828,7 +2001,7 @@ export function renderMonitorHtml(viewMode = 'aux') {
 
       const val = document.createElement('div');
       val.className = 'bd-val';
-      val.textContent = fmtTokens(m.totalTokens) + ' · ' + pct.toFixed(1) + '%';
+      val.textContent = fmtUsd(m.costUsd || 0) + ' · ' + fmtTokens(m.totalTokens);
 
       row.appendChild(nameEl);
       row.appendChild(track);
@@ -1840,11 +2013,15 @@ export function renderMonitorHtml(viewMode = 'aux') {
       detailBox.style.display = isOpen ? 'flex' : 'none';
       const dRow = document.createElement('div');
       dRow.className = 'bd-child';
+      const r = m.rate || { inputPer1M: 0, cacheReadPer1M: 0, outputPer1M: 0 };
+      const rateStr = '$' + r.inputPer1M + '/$' + r.cacheReadPer1M + '/$' + r.outputPer1M;
       dRow.textContent = dict().modelDetailFmt(
         fmtCacheRate(m.cacheReadTokens, m.inputTokens),
-        fmtTokens(m.inputTokens),
-        fmtTokens(m.cacheReadTokens),
-        fmtTokens(m.outputTokens),
+        rateStr,
+        fmtUsd(m.inputCostUsd || 0),
+        fmtUsd(m.cacheCostUsd || 0),
+        fmtUsd(m.outputCostUsd || 0),
+        fmtUsd(m.savedUsd || 0),
         m.callCount || 0,
       );
       detailBox.appendChild(dRow);
@@ -1890,6 +2067,9 @@ export function renderMonitorHtml(viewMode = 'aux') {
     el('kpiCurrentStreak').textContent = s.currentStreakDays + t('daysUnit');
     renderHeatmap(data.heatmap);
     renderModelBreakdown();
+    if (el('pricingPanel')?.classList.contains('open')) {
+      renderPricingEditor();
+    }
     el('updatedAt').textContent = t('statsAt') + new Date(data.timestamp).toLocaleTimeString();
   }
 
@@ -1943,6 +2123,46 @@ export function renderMonitorHtml(viewMode = 'aux') {
     selectedStatsPeriod = null;
     if (lastStatsData?.heatmap) renderHeatmap(lastStatsData.heatmap);
     renderModelBreakdown();
+  });
+
+  el('pricingToggleBtn').addEventListener('click', () => {
+    const panel = el('pricingPanel');
+    if (!panel) return;
+    const isOpen = panel.classList.toggle('open');
+    if (isOpen) renderPricingEditor();
+  });
+
+  el('pricingSaveBtn').addEventListener('click', async () => {
+    const overrides = {};
+    document.querySelectorAll('#pricingGrid .pricing-input').forEach((inp) => {
+      const m = inp.dataset.model;
+      const f = inp.dataset.field;
+      const v = Number(inp.value);
+      if (!m || !f || !Number.isFinite(v) || v < 0) return;
+      if (!overrides[m]) overrides[m] = {};
+      overrides[m][f] = v;
+    });
+    try {
+      await fetch('/api/pricing', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ overrides }),
+      });
+      el('pricingPanel').classList.remove('open');
+      await pollStats(true);
+    } catch (_) { /* ignore */ }
+  });
+
+  el('pricingResetBtn').addEventListener('click', async () => {
+    try {
+      await fetch('/api/pricing', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ reset: true }),
+      });
+      await pollStats(true);
+      renderPricingEditor();
+    } catch (_) { /* ignore */ }
   });
 
   async function poll() {

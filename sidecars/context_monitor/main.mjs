@@ -9,7 +9,8 @@
 
 import http from 'node:http';
 import { getTelemetrySnapshot } from './telemetry.mjs';
-import { getTokenStats } from './stats.mjs';
+import { getTokenStats, invalidateStatsCache } from './stats.mjs';
+import { loadPricingOverrides, savePricingOverrides } from './pricing.mjs';
 import { renderMonitorHtml } from './ui.mjs';
 
 function parseStandalonePort(argv) {
@@ -65,6 +66,29 @@ async function startSidecarMode() {
     });
   }, 'GET');
 
+  app.api('/api/pricing', () => new Response(
+    JSON.stringify({ ok: true, overrides: loadPricingOverrides() }),
+    { contentType: 'application/json; charset=utf-8', status: 200 },
+  ), 'GET');
+
+  app.api('/api/pricing', (data) => {
+    try {
+      const next = data && typeof data === 'object' && data.reset
+        ? savePricingOverrides({})
+        : savePricingOverrides(data?.overrides || {});
+      invalidateStatsCache();
+      return new Response(
+        JSON.stringify({ ok: true, overrides: next }),
+        { contentType: 'application/json; charset=utf-8', status: 200 },
+      );
+    } catch (err) {
+      return new Response(
+        JSON.stringify({ ok: false, error: err instanceof Error ? err.message : String(err) }),
+        { contentType: 'application/json; charset=utf-8', status: 400 },
+      );
+    }
+  }, 'POST');
+
   const shutdown = async () => {
     try { await app.close(); } catch { /* ignore */ }
     process.exit(0);
@@ -105,6 +129,27 @@ function startStandaloneMode(port) {
       const stats = await getTokenStats(force);
       res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
       res.end(JSON.stringify(stats));
+      return;
+    }
+
+    if (url.pathname === '/api/pricing') {
+      if (req.method === 'POST') {
+        const chunks = [];
+        for await (const ch of req) chunks.push(ch);
+        try {
+          const body = JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}');
+          const next = body?.reset ? savePricingOverrides({}) : savePricingOverrides(body?.overrides || {});
+          invalidateStatsCache();
+          res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+          res.end(JSON.stringify({ ok: true, overrides: next }));
+        } catch (err) {
+          res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8' });
+          res.end(JSON.stringify({ ok: false, error: err instanceof Error ? err.message : String(err) }));
+        }
+        return;
+      }
+      res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+      res.end(JSON.stringify({ ok: true, overrides: loadPricingOverrides() }));
       return;
     }
 

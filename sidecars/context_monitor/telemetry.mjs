@@ -7,6 +7,8 @@
  * - Never sends credentials or telemetry outside the local machine.
  */
 
+import { loadPricingOverrides, resolveModelRate, computeTokenCost } from './pricing.mjs';
+
 const LOOPBACK_HOSTS = new Set(['127.0.0.1', 'localhost', '::1', '[::1]']);
 
 function parseLoopbackBaseUrl(rawAddress) {
@@ -237,10 +239,13 @@ function extractTelemetryFromMetadata(metaResp, modelLabelMap) {
     ? metaResp.generatorMetadata
     : [];
 
+  const pricingOverrides = loadPricingOverrides();
   let totalInput = 0;
   let totalOutput = 0;
   let totalThinking = 0;
   let totalCacheRead = 0;
+  let totalCostUsd = 0;
+  let totalSavedUsd = 0;
   let totalStreamingSec = 0;
   let totalTimedOutput = 0;
   let callCount = 0;
@@ -250,11 +255,24 @@ function extractTelemetryFromMetadata(metaResp, modelLabelMap) {
     const cm = entry?.chatModel;
     if (!cm) continue;
     const u = cm.usage || {};
+    const inp = toNum(u.inputTokens);
+    const cac = toNum(u.cacheReadTokens);
     const out = toNum(u.outputTokens);
-    totalInput += toNum(u.inputTokens);
+    totalInput += inp;
     totalOutput += out;
     totalThinking += toNum(u.thinkingOutputTokens);
-    totalCacheRead += toNum(u.cacheReadTokens);
+    totalCacheRead += cac;
+
+    const mLabel =
+      (typeof cm.modelDisplayName === 'string' && cm.modelDisplayName.trim()) ||
+      modelLabelMap.get(cm.model || u.model || '') ||
+      cm.responseModel ||
+      cm.model ||
+      '';
+    const cost = computeTokenCost(inp, cac, out, resolveModelRate(mLabel, pricingOverrides));
+    totalCostUsd += cost.costUsd;
+    totalSavedUsd += cost.savedUsd;
+
     const streamSec = parseDurationSec(cm.streamingDuration);
     if (streamSec && streamSec >= 0.15 && out > 0) {
       totalStreamingSec += streamSec;
@@ -273,6 +291,8 @@ function extractTelemetryFromMetadata(metaResp, modelLabelMap) {
     outputTokens: totalOutput,
     thinkingTokens: totalThinking,
     cacheReadTokens: totalCacheRead,
+    costUsd: totalCostUsd,
+    savedUsd: totalSavedUsd,
     avgTokensPerSec,
   };
 
@@ -316,6 +336,12 @@ function extractTelemetryFromMetadata(metaResp, modelLabelMap) {
     streamingSec && streamingSec >= 0.15 && outputTokens > 0
       ? outputTokens / streamingSec
       : null;
+  const turnCost = computeTokenCost(
+    inputTokens,
+    cacheReadTokens,
+    outputTokens,
+    resolveModelRate(modelLabel, pricingOverrides),
+  );
 
   return {
     context: {
@@ -334,6 +360,7 @@ function extractTelemetryFromMetadata(metaResp, modelLabelMap) {
       responseTokens,
       cacheReadTokens,
       cacheHitRate,
+      costUsd: turnCost.costUsd,
       ttftSec,
       streamingSec,
       tokensPerSec,
