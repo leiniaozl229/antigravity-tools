@@ -469,6 +469,9 @@ export async function getTokenStats(forceRefresh = false) {
     const dailyMap = {};
     const overallModels = {};
     let totalTokens = 0;
+    let totalInputTokens = 0;
+    let totalCacheReadTokens = 0;
+    let totalOutputTokens = 0;
     let longestTaskDurationSec = 0;
     let totalConversations = 0;
 
@@ -477,6 +480,9 @@ export async function getTokenStats(forceRefresh = false) {
       totalConversations += 1;
       const t = toNum(rec.totalTokens);
       totalTokens += t;
+      totalInputTokens += toNum(rec.inputTokens);
+      totalCacheReadTokens += toNum(rec.cacheReadTokens);
+      totalOutputTokens += toNum(rec.outputTokens);
       if (toNum(rec.durationSec) > longestTaskDurationSec) {
         longestTaskDurationSec = toNum(rec.durationSec);
       }
@@ -531,6 +537,9 @@ export async function getTokenStats(forceRefresh = false) {
     const { longestStreakDays, currentStreakDays } = computeStreaks(dailyMap);
     const heatmap = buildHeatmapData(dailyMap, peakDailyTokens);
     const modelBreakdown = modelMapToSortedList(overallModels);
+    const totalPromptTokens = totalInputTokens + totalCacheReadTokens;
+    const globalCacheHitRate =
+      totalPromptTokens > 0 ? (totalCacheReadTokens / totalPromptTokens) * 100 : null;
 
     cachedResponse = {
       ok: true,
@@ -538,6 +547,10 @@ export async function getTokenStats(forceRefresh = false) {
       error: null,
       summary: {
         totalTokens,
+        totalInputTokens,
+        totalCacheReadTokens,
+        totalOutputTokens,
+        globalCacheHitRate,
         peakDailyTokens,
         longestTaskDurationSec,
         longestStreakDays,

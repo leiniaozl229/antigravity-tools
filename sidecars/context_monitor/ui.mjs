@@ -352,7 +352,7 @@ export function renderMonitorHtml(viewMode = 'aux') {
   .tab-panel.active { display: flex; }
   .kpi-strip {
     display: grid;
-    grid-template-columns: repeat(6, minmax(0, 1fr));
+    grid-template-columns: repeat(3, minmax(0, 1fr));
     background: var(--card);
     border: 1px solid var(--border);
     border-radius: 12px;
@@ -367,18 +367,14 @@ export function renderMonitorHtml(viewMode = 'aux') {
     padding: 14px 8px;
   }
   .kpi-item:nth-child(1),
-  .kpi-item:nth-child(2) {
-    grid-column: span 3;
+  .kpi-item:nth-child(2),
+  .kpi-item:nth-child(3) {
     border-bottom: 1px solid var(--border);
   }
-  .kpi-item:nth-child(1) { border-right: 1px solid var(--border); }
-  .kpi-item:nth-child(3),
+  .kpi-item:nth-child(1),
+  .kpi-item:nth-child(2),
   .kpi-item:nth-child(4),
   .kpi-item:nth-child(5) {
-    grid-column: span 2;
-  }
-  .kpi-item:nth-child(3),
-  .kpi-item:nth-child(4) {
     border-right: 1px solid var(--border);
   }
   .kpi-val {
@@ -390,8 +386,9 @@ export function renderMonitorHtml(viewMode = 'aux') {
     white-space: nowrap;
   }
   .kpi-item:nth-child(1) .kpi-val,
-  .kpi-item:nth-child(2) .kpi-val {
-    font-size: 20px;
+  .kpi-item:nth-child(2) .kpi-val,
+  .kpi-item:nth-child(3) .kpi-val {
+    font-size: 18px;
   }
   .kpi-label {
     font-size: 11px;
@@ -578,13 +575,14 @@ export function renderMonitorHtml(viewMode = 'aux') {
       padding-left: 20px;
       border-left: 1px solid var(--border);
     }
-    .kpi-strip { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+    .kpi-strip { grid-template-columns: repeat(6, minmax(0, 1fr)); }
     .kpi-item,
     .kpi-item:nth-child(1),
     .kpi-item:nth-child(2),
     .kpi-item:nth-child(3),
     .kpi-item:nth-child(4),
-    .kpi-item:nth-child(5) {
+    .kpi-item:nth-child(5),
+    .kpi-item:nth-child(6) {
       grid-column: span 1;
       border-bottom: none;
       border-right: 1px solid var(--border);
@@ -593,8 +591,9 @@ export function renderMonitorHtml(viewMode = 'aux') {
     .kpi-item:last-child { border-right: none; }
     .kpi-val,
     .kpi-item:nth-child(1) .kpi-val,
-    .kpi-item:nth-child(2) .kpi-val {
-      font-size: 19px;
+    .kpi-item:nth-child(2) .kpi-val,
+    .kpi-item:nth-child(3) .kpi-val {
+      font-size: 18px;
     }
   }
   .banner {
@@ -741,6 +740,10 @@ export function renderMonitorHtml(viewMode = 'aux') {
         <div class="kpi-label" data-i18n="kpiTotal">累计 Token</div>
       </div>
       <div class="kpi-item">
+        <div id="kpiGlobalCacheHit" class="kpi-val">—</div>
+        <div class="kpi-label" data-i18n="kpiCacheHit">全局缓存命中率</div>
+      </div>
+      <div class="kpi-item">
         <div id="kpiPeakTokens" class="kpi-val">—</div>
         <div class="kpi-label" data-i18n="kpiPeak">单日峰值</div>
       </div>
@@ -794,6 +797,7 @@ export function renderMonitorHtml(viewMode = 'aux') {
           <button id="modelScopeReset" class="scope-reset-btn" type="button" style="display:none" data-i18n="resetScope">查看全部</button>
         </div>
       </div>
+      <div id="modelScopeCacheMeta" class="kv-sub" style="margin-top:-4px;"></div>
       <div id="modelBreakdownBar" class="bar-track"></div>
       <div id="modelBreakdownList" class="breakdown-list"></div>
     </section>
@@ -873,6 +877,7 @@ export function renderMonitorHtml(viewMode = 'aux') {
       resetHrsFmt: (h, m) => h + ' 小时 ' + m + ' 分后重置',
       resetMinsFmt: (m) => m + ' 分钟后重置',
       kpiTotal: '累计 Token',
+      kpiCacheHit: '全局缓存命中率',
       kpiPeak: '单日峰值',
       kpiLongestTask: '最长任务用时',
       kpiLongestStreak: '最长连续天数',
@@ -887,13 +892,15 @@ export function renderMonitorHtml(viewMode = 'aux') {
       allTimeScope: '全部累计',
       resetScope: '查看全部',
       noModelData: '该时段无使用记录',
-      modelDetailFmt: (inp, cac, out, calls) =>
-        '新输入 ' + inp + ' · 缓存 ' + cac + ' · 输出 ' + out + ' · ' + calls + ' 次调用',
+      scopeCacheFmt: (pct, cac, inp) =>
+        '缓存命中率 ' + pct + ' · 缓存读取 ' + cac + ' / 新输入 ' + inp,
+      modelDetailFmt: (pct, inp, cac, out, calls) =>
+        '命中率 ' + pct + ' · 新输入 ' + inp + ' · 缓存 ' + cac + ' · 输出 ' + out + ' · ' + calls + ' 次调用',
       noUsage: '无使用记录',
-      hmDayDetail: (date, tot, inp, cac, out) =>
-        date + ' · 总计 ' + tot + '（输入 ' + inp + ' / 缓存 ' + cac + ' / 输出 ' + out + '）',
-      hmWeekDetail: (range, tot, days) =>
-        range + ' · 总计 ' + tot + '（活跃 ' + days + ' 天）',
+      hmDayDetail: (date, tot, hit, inp, cac, out) =>
+        date + ' · 总计 ' + tot + ' · 命中率 ' + hit + '（输入 ' + inp + ' / 缓存 ' + cac + ' / 输出 ' + out + '）',
+      hmWeekDetail: (range, tot, hit, days) =>
+        range + ' · 总计 ' + tot + ' · 命中率 ' + hit + '（活跃 ' + days + ' 天）',
       less: '少',
       more: '多',
       footerLocal: '100% 本地回环 · 零外网',
@@ -984,6 +991,7 @@ export function renderMonitorHtml(viewMode = 'aux') {
       resetHrsFmt: (h, m) => 'Resets in ' + h + 'h ' + m + 'm',
       resetMinsFmt: (m) => 'Resets in ' + m + 'm',
       kpiTotal: 'Total Tokens',
+      kpiCacheHit: 'Global Cache Hit',
       kpiPeak: 'Daily Peak',
       kpiLongestTask: 'Longest Task',
       kpiLongestStreak: 'Longest Streak',
@@ -998,13 +1006,15 @@ export function renderMonitorHtml(viewMode = 'aux') {
       allTimeScope: 'All Time',
       resetScope: 'Reset',
       noModelData: 'No usage in this period',
-      modelDetailFmt: (inp, cac, out, calls) =>
-        'In ' + inp + ' · Cache ' + cac + ' · Out ' + out + ' · ' + calls + ' calls',
+      scopeCacheFmt: (pct, cac, inp) =>
+        'Cache Hit ' + pct + ' · Cache Read ' + cac + ' / New Input ' + inp,
+      modelDetailFmt: (pct, inp, cac, out, calls) =>
+        'Hit ' + pct + ' · In ' + inp + ' · Cache ' + cac + ' · Out ' + out + ' · ' + calls + ' calls',
       noUsage: 'No usage',
-      hmDayDetail: (date, tot, inp, cac, out) =>
-        date + ' · Total ' + tot + ' (In ' + inp + ' / Cache ' + cac + ' / Out ' + out + ')',
-      hmWeekDetail: (range, tot, days) =>
-        range + ' · Total ' + tot + ' (' + days + ' active days)',
+      hmDayDetail: (date, tot, hit, inp, cac, out) =>
+        date + ' · Total ' + tot + ' · Hit ' + hit + ' (In ' + inp + ' / Cache ' + cac + ' / Out ' + out + ')',
+      hmWeekDetail: (range, tot, hit, days) =>
+        range + ' · Total ' + tot + ' · Hit ' + hit + ' (' + days + ' active days)',
       less: 'Less',
       more: 'More',
       footerLocal: '100% Loopback · Offline',
@@ -1547,6 +1557,12 @@ export function renderMonitorHtml(viewMode = 'aux') {
     return m?.label || '';
   }
 
+  function fmtCacheRate(cacheRead, input) {
+    const prompt = (cacheRead || 0) + (input || 0);
+    if (prompt <= 0) return '—';
+    return ((cacheRead / prompt) * 100).toFixed(1) + '%';
+  }
+
   function showHmTooltip(targetEl, text) {
     const tip = el('hmTooltip');
     if (!tip || !targetEl) return;
@@ -1608,7 +1624,14 @@ export function renderMonitorHtml(viewMode = 'aux') {
             dot.addEventListener('mouseenter', () => {
               showHmTooltip(dot, tip);
               hoverEl.textContent = d.tokens > 0
-                ? dict().hmDayDetail(d.date, fmtTokens(d.tokens), fmtTokens(d.inputTokens), fmtTokens(d.cacheReadTokens), fmtTokens(d.outputTokens))
+                ? dict().hmDayDetail(
+                    d.date,
+                    fmtTokens(d.tokens),
+                    fmtCacheRate(d.cacheReadTokens, d.inputTokens),
+                    fmtTokens(d.inputTokens),
+                    fmtTokens(d.cacheReadTokens),
+                    fmtTokens(d.outputTokens),
+                  )
                 : d.date + ' · ' + t('noUsage');
             });
             dot.addEventListener('mouseleave', hideHmTooltip);
@@ -1649,7 +1672,12 @@ export function renderMonitorHtml(viewMode = 'aux') {
         bar.addEventListener('mouseenter', () => {
           showHmTooltip(bar, tip);
           hoverEl.textContent = w.totalTokens > 0
-            ? dict().hmWeekDetail(rangeStr, fmtTokens(w.totalTokens), w.activeDays)
+            ? dict().hmWeekDetail(
+                rangeStr,
+                fmtTokens(w.totalTokens),
+                fmtCacheRate(w.cacheReadTokens, w.inputTokens),
+                w.activeDays,
+              )
             : rangeStr + ' · ' + t('noUsage');
         });
         bar.addEventListener('mouseleave', hideHmTooltip);
@@ -1720,6 +1748,7 @@ export function renderMonitorHtml(viewMode = 'aux') {
     const list = el('modelBreakdownList');
     const badge = el('modelScopeBadge');
     const resetBtn = el('modelScopeReset');
+    const cacheMeta = el('modelScopeCacheMeta');
     if (!bar || !list || !badge || !resetBtn) return;
 
     while (bar.firstChild) bar.removeChild(bar.firstChild);
@@ -1730,6 +1759,7 @@ export function renderMonitorHtml(viewMode = 'aux') {
     resetBtn.style.display = isFiltered ? '' : 'none';
 
     if (!models || models.length === 0) {
+      if (cacheMeta) cacheMeta.textContent = '';
       const empty = document.createElement('div');
       empty.className = 'kv-sub';
       empty.textContent = t('noModelData');
@@ -1738,7 +1768,20 @@ export function renderMonitorHtml(viewMode = 'aux') {
     }
 
     const total = models.reduce((acc, m) => acc + (m.totalTokens || 0), 0);
-    if (total <= 0) return;
+    if (total <= 0) {
+      if (cacheMeta) cacheMeta.textContent = '';
+      return;
+    }
+
+    const scopeIn = models.reduce((acc, m) => acc + (m.inputTokens || 0), 0);
+    const scopeCache = models.reduce((acc, m) => acc + (m.cacheReadTokens || 0), 0);
+    if (cacheMeta) {
+      cacheMeta.textContent = dict().scopeCacheFmt(
+        fmtCacheRate(scopeCache, scopeIn),
+        fmtTokens(scopeCache),
+        fmtTokens(scopeIn),
+      );
+    }
 
     models.forEach((m, idx) => {
       const color = PALETTE[idx % PALETTE.length];
@@ -1798,6 +1841,7 @@ export function renderMonitorHtml(viewMode = 'aux') {
       const dRow = document.createElement('div');
       dRow.className = 'bd-child';
       dRow.textContent = dict().modelDetailFmt(
+        fmtCacheRate(m.cacheReadTokens, m.inputTokens),
         fmtTokens(m.inputTokens),
         fmtTokens(m.cacheReadTokens),
         fmtTokens(m.outputTokens),
@@ -1832,6 +1876,14 @@ export function renderMonitorHtml(viewMode = 'aux') {
     lastStatsData = data;
     const s = data.summary;
     el('kpiTotalTokens').textContent = fmtTokens(s.totalTokens);
+    const cacheRateEl = el('kpiGlobalCacheHit');
+    if (typeof s.globalCacheHitRate === 'number' && Number.isFinite(s.globalCacheHitRate)) {
+      cacheRateEl.textContent = s.globalCacheHitRate.toFixed(1) + '%';
+      cacheRateEl.style.color = s.globalCacheHitRate >= 80 ? 'var(--ok)' : (s.globalCacheHitRate >= 50 ? 'var(--warn)' : 'var(--text)');
+    } else {
+      cacheRateEl.textContent = '—';
+      cacheRateEl.style.color = 'var(--text)';
+    }
     el('kpiPeakTokens').textContent = fmtTokens(s.peakDailyTokens);
     el('kpiLongestTask').textContent = dict().durFmt(s.longestTaskDurationSec);
     el('kpiLongestStreak').textContent = s.longestStreakDays + t('daysUnit');
