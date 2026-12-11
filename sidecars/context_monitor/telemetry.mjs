@@ -311,17 +311,33 @@ function extractTelemetryFromMetadata(metaResp, modelLabelMap) {
 
   const cw = latestEntry.chatStartMetadata?.contextWindowMetadata || {};
   const maxTokens = toNum(cw.maxContextTokens);
-  const usedTokens =
+  const estimatedTokens =
     toNum(cw.estimatedTokensUsed) ||
-    toNum(cw.tokenBreakdown?.totalTokens) ||
-    (inputTokens + cacheReadTokens + outputTokens);
+    toNum(cw.tokenBreakdown?.totalTokens);
+  // Prefer exact API tokenizer count (input + cacheRead); fall back to client heuristic estimate
+  const usedTokens = promptTotal > 0 ? promptTotal : estimatedTokens;
   const remainingTokens = maxTokens > 0 ? Math.max(0, maxTokens - usedTokens) : null;
   const usagePct = maxTokens > 0 ? (usedTokens / maxTokens) * 100 : null;
 
   const rawGroups = Array.isArray(cw.tokenBreakdown?.groups)
     ? cw.tokenBreakdown.groups
     : [];
-  const breakdown = buildDetailedBreakdown(rawGroups);
+  const rawBreakdown = buildDetailedBreakdown(rawGroups);
+  const rawBreakdownSum = rawBreakdown.reduce((acc, r) => acc + r.tokens, 0);
+  const scale = promptTotal > 0 && rawBreakdownSum > 0 ? promptTotal / rawBreakdownSum : 1;
+  const breakdown =
+    scale === 1
+      ? rawBreakdown
+      : rawBreakdown.map((r) => ({
+          ...r,
+          tokens: Math.max(1, Math.round(r.tokens * scale)),
+          children: Array.isArray(r.children)
+            ? r.children.map((ch) => ({
+                ...ch,
+                tokens: Math.max(1, Math.round(ch.tokens * scale)),
+              }))
+            : [],
+        }));
 
   const modelId = latestEntry.model || u.model || '';
   const modelLabel =
