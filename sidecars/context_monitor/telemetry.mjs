@@ -130,18 +130,84 @@ function extractQuotaGroups(quotaSummaryResp, userStatus) {
   return fallback;
 }
 
+function isChildTrajectory(id, info) {
+  const tm = info?.trajectoryMetadata;
+  if (!tm) return false;
+  if (tm.parentConversationId) return true;
+  if (tm.rootConversationId && tm.rootConversationId !== id) return true;
+  return Boolean(tm.subagentSpec);
+}
+
+function formatConversationTitle(id, info) {
+  const summary = (info?.summary || '').trim();
+  if (summary) return summary;
+  const spec = info?.trajectoryMetadata?.subagentSpec;
+  const role = (spec?.role || spec?.name || '').trim();
+  if (role) return role;
+  return `Conversation ${id.slice(0, 8)}`;
+}
+
 function extractConversations(allTrajResp) {
   const summaries = allTrajResp?.trajectorySummaries || {};
-  return Object.entries(summaries)
-    .map(([id, info]) => ({
+  const roots = new Map();
+  const childrenByRoot = new Map();
+
+  for (const [id, info] of Object.entries(summaries)) {
+    const isChild = isChildTrajectory(id, info);
+    const rootId = info?.trajectoryMetadata?.rootConversationId || id;
+    const item = {
       id,
-      summary: (info?.summary || '').trim() || `Conversation ${id.slice(0, 8)}`,
+      rootId,
+      isChild,
+      summary: formatConversationTitle(id, info),
       stepCount: toNum(info?.stepCount),
       lastModifiedTime: info?.lastModifiedTime || '',
       status: info?.status || 'UNKNOWN',
-    }))
-    .sort((a, b) => (b.lastModifiedTime || '').localeCompare(a.lastModifiedTime || ''))
-    .slice(0, 30);
+      childCount: 0,
+    };
+
+    if (isChild && rootId !== id && summaries[rootId]) {
+      if (!childrenByRoot.has(rootId)) childrenByRoot.set(rootId, []);
+      childrenByRoot.get(rootId).push(item);
+    } else {
+      roots.set(id, item);
+    }
+  }
+
+  for (const [rootId, kids] of childrenByRoot.entries()) {
+    const root = roots.get(rootId);
+    if (!root) continue;
+    root.childCount = kids.length;
+    kids.sort((a, b) => {
+      const ar = a.status === 'CASCADE_RUN_STATUS_RUNNING' ? 1 : 0;
+      const br = b.status === 'CASCADE_RUN_STATUS_RUNNING' ? 1 : 0;
+      if (ar !== br) return br - ar;
+      return (b.lastModifiedTime || '').localeCompare(a.lastModifiedTime || '');
+    });
+    const latestChildTime = kids[0]?.lastModifiedTime || '';
+    root.familyLastModifiedTime =
+      latestChildTime > root.lastModifiedTime ? latestChildTime : root.lastModifiedTime;
+  }
+
+  const sortedRoots = Array.from(roots.values())
+    .sort((a, b) =>
+      (b.familyLastModifiedTime || b.lastModifiedTime || '').localeCompare(
+        a.familyLastModifiedTime || a.lastModifiedTime || '',
+      ),
+    )
+    .slice(0, 25);
+
+  const result = [];
+  for (const r of sortedRoots) {
+    result.push(r);
+    const kids = childrenByRoot.get(r.id);
+    if (kids && kids.length > 0) {
+      for (const k of kids.slice(0, 12)) {
+        result.push(k);
+      }
+    }
+  }
+  return result;
 }
 
 const GROUP_LABEL_MAP = {
@@ -234,12 +300,11 @@ function buildDetailedBreakdown(rawGroups) {
   return rows.sort((a, b) => b.tokens - a.tokens);
 }
 
-function extractTelemetryFromMetadata(metaResp, modelLabelMap) {
+function summarizeMetadataUsage(metaResp, modelLabelMap, pricingOverrides, seenMessageIds = null) {
   const list = Array.isArray(metaResp?.generatorMetadata)
     ? metaResp.generatorMetadata
     : [];
 
-  const pricingOverrides = loadPricingOverrides();
   let totalInput = 0;
   let totalOutput = 0;
   let totalThinking = 0;
@@ -255,6 +320,12 @@ function extractTelemetryFromMetadata(metaResp, modelLabelMap) {
     const cm = entry?.chatModel;
     if (!cm) continue;
     const u = cm.usage || {};
+    const msgId = u?.messageId || u?.responseId || u?.providerAssignedMessageId || cm?.messageId || '';
+    if (msgId && seenMessageIds) {
+      if (seenMessageIds.has(msgId)) continue;
+      seenMessageIds.add(msgId);
+    }
+
     const inp = toNum(u.inputTokens);
     const cac = toNum(u.cacheReadTokens);
     const out = toNum(u.outputTokens);
@@ -282,19 +353,28 @@ function extractTelemetryFromMetadata(metaResp, modelLabelMap) {
     latestEntry = cm;
   }
 
-  const avgTokensPerSec =
-    totalStreamingSec > 0 ? totalTimedOutput / totalStreamingSec : null;
-
-  const sessionTotals = {
-    callCount,
-    inputTokens: totalInput,
-    outputTokens: totalOutput,
-    thinkingTokens: totalThinking,
-    cacheReadTokens: totalCacheRead,
-    costUsd: totalCostUsd,
-    savedUsd: totalSavedUsd,
-    avgTokensPerSec,
+  return {
+    totals: {
+      callCount,
+      inputTokens: totalInput,
+      outputTokens: totalOutput,
+      thinkingTokens: totalThinking,
+      cacheReadTokens: totalCacheRead,
+      costUsd: totalCostUsd,
+      savedUsd: totalSavedUsd,
+      avgTokensPerSec: totalStreamingSec > 0 ? totalTimedOutput / totalStreamingSec : null,
+    },
+    totalStreamingSec,
+    totalTimedOutput,
+    latestEntry,
   };
+}
+
+function extractTelemetryFromMetadata(metaResp, modelLabelMap, seenMessageIds = null) {
+  const pricingOverrides = loadPricingOverrides();
+  const rootUsage = summarizeMetadataUsage(metaResp, modelLabelMap, pricingOverrides, seenMessageIds);
+  const sessionTotals = rootUsage.totals;
+  const latestEntry = rootUsage.latestEntry;
 
   if (!latestEntry) {
     return { context: null, latestTurn: null, sessionTotals };
@@ -382,7 +462,25 @@ function extractTelemetryFromMetadata(metaResp, modelLabelMap) {
       tokensPerSec,
     },
     sessionTotals,
+    _timing: {
+      totalStreamingSec: rootUsage.totalStreamingSec,
+      totalTimedOutput: rootUsage.totalTimedOutput,
+    },
   };
+}
+
+async function mapLimited(items, limit, fn) {
+  const out = [];
+  let i = 0;
+  async function worker() {
+    while (i < items.length) {
+      const idx = i;
+      i += 1;
+      out[idx] = await fn(items[idx]);
+    }
+  }
+  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, () => worker()));
+  return out;
 }
 
 export async function getTelemetrySnapshot(requestedCascadeId = '') {
@@ -399,6 +497,7 @@ export async function getTelemetrySnapshot(requestedCascadeId = '') {
     const modelLabelMap = extractModelLabelMap(userStatus);
     const quotaGroups = extractQuotaGroups(quotaSummary, userStatus);
 
+    const summaries = trajRes.status === 'fulfilled' ? (trajRes.value?.trajectorySummaries || {}) : {};
     const conversations =
       trajRes.status === 'fulfilled' ? extractConversations(trajRes.value) : [];
 
@@ -406,8 +505,12 @@ export async function getTelemetrySnapshot(requestedCascadeId = '') {
     if (requestedCascadeId && typeof requestedCascadeId === 'string' && requestedCascadeId.trim()) {
       activeId = requestedCascadeId.trim();
     } else {
-      const running = conversations.find((c) => c.status === 'CASCADE_RUN_STATUS_RUNNING');
-      activeId = running?.id || conversations[0]?.id || '';
+      const runningRoot = conversations.find(
+        (c) => !c.isChild && c.status === 'CASCADE_RUN_STATUS_RUNNING',
+      );
+      const runningAny = conversations.find((c) => c.status === 'CASCADE_RUN_STATUS_RUNNING');
+      const firstRoot = conversations.find((c) => !c.isChild);
+      activeId = runningRoot?.id || runningAny?.id || firstRoot?.id || conversations[0]?.id || '';
     }
 
     let telemetry = {
@@ -415,12 +518,91 @@ export async function getTelemetrySnapshot(requestedCascadeId = '') {
       latestTurn: null,
       sessionTotals: { callCount: 0, inputTokens: 0, outputTokens: 0, thinkingTokens: 0, cacheReadTokens: 0 },
     };
+    let swarmSummary = null;
 
     if (activeId) {
+      const seenMessageIds = new Set();
       const metaResp = await callLsRpc('GetCascadeTrajectoryGeneratorMetadata', {
         cascadeId: activeId,
       });
-      telemetry = extractTelemetryFromMetadata(metaResp, modelLabelMap);
+      telemetry = extractTelemetryFromMetadata(metaResp, modelLabelMap, seenMessageIds);
+
+      const activeInfo = summaries[activeId];
+      const activeIsRoot =
+        activeInfo &&
+        !isChildTrajectory(activeId, activeInfo);
+      if (activeIsRoot) {
+        const childEntries = Object.entries(summaries).filter(
+          ([cid, info]) =>
+            cid !== activeId &&
+            info?.trajectoryMetadata?.rootConversationId === activeId,
+        );
+        if (childEntries.length > 0) {
+          const pricingOverrides = loadPricingOverrides();
+          const childResults = await mapLimited(childEntries, 6, async ([cid]) => {
+            try {
+              const cm = await callLsRpc(
+                'GetCascadeTrajectoryGeneratorMetadata',
+                { cascadeId: cid },
+                5000,
+              );
+              return summarizeMetadataUsage(cm, modelLabelMap, pricingOverrides, seenMessageIds);
+            } catch {
+              return null;
+            }
+          });
+
+          const ch = {
+            callCount: 0,
+            inputTokens: 0,
+            outputTokens: 0,
+            thinkingTokens: 0,
+            cacheReadTokens: 0,
+            costUsd: 0,
+            savedUsd: 0,
+          };
+          let chStreamSec = 0;
+          let chTimedOut = 0;
+          for (const r of childResults) {
+            if (!r) continue;
+            ch.callCount += r.totals.callCount;
+            ch.inputTokens += r.totals.inputTokens;
+            ch.outputTokens += r.totals.outputTokens;
+            ch.thinkingTokens += r.totals.thinkingTokens;
+            ch.cacheReadTokens += r.totals.cacheReadTokens;
+            ch.costUsd += r.totals.costUsd;
+            ch.savedUsd += r.totals.savedUsd;
+            chStreamSec += r.totalStreamingSec;
+            chTimedOut += r.totalTimedOutput;
+          }
+          ch.avgTokensPerSec = chStreamSec > 0 ? chTimedOut / chStreamSec : null;
+
+          const own = telemetry.sessionTotals;
+          const combStreamSec = (telemetry._timing?.totalStreamingSec || 0) + chStreamSec;
+          const combTimedOut = (telemetry._timing?.totalTimedOutput || 0) + chTimedOut;
+          const runningChildCount = childEntries.filter(
+            ([, info]) => info?.status === 'CASCADE_RUN_STATUS_RUNNING',
+          ).length;
+
+          swarmSummary = {
+            childCount: childEntries.length,
+            runningChildCount,
+            own,
+            children: ch,
+            combined: {
+              callCount: own.callCount + ch.callCount,
+              inputTokens: own.inputTokens + ch.inputTokens,
+              outputTokens: own.outputTokens + ch.outputTokens,
+              thinkingTokens: own.thinkingTokens + ch.thinkingTokens,
+              cacheReadTokens: own.cacheReadTokens + ch.cacheReadTokens,
+              costUsd: (own.costUsd || 0) + ch.costUsd,
+              savedUsd: (own.savedUsd || 0) + ch.savedUsd,
+              avgTokensPerSec: combStreamSec > 0 ? combTimedOut / combStreamSec : null,
+            },
+          };
+        }
+      }
+      delete telemetry._timing;
     }
 
     const planName =
@@ -436,6 +618,7 @@ export async function getTelemetrySnapshot(requestedCascadeId = '') {
       activeConversationId: activeId,
       conversations,
       ...telemetry,
+      swarmSummary,
       quotaGroups,
     };
   } catch (err) {

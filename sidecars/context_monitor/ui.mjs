@@ -519,6 +519,20 @@ export function renderMonitorHtml(viewMode = 'aux') {
     font-size: 11px;
     border-radius: 999px;
   }
+  .scope-reset-btn.active {
+    border-color: var(--accent);
+    color: var(--accent);
+  }
+  .swarm-split-note {
+    font-size: 11px;
+    color: var(--muted);
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 6px 10px;
+    margin-top: -4px;
+    font-variant-numeric: tabular-nums;
+  }
   .bd-row.model-row {
     grid-template-columns: minmax(145px, 205px) 1fr 142px;
   }
@@ -741,8 +755,12 @@ export function renderMonitorHtml(viewMode = 'aux') {
     <section class="card">
       <div class="card-head">
         <span class="card-title" data-i18n="sessionTotals">会话累计</span>
-        <span id="turnCountBadge" class="badge">—</span>
+        <div class="model-scope-wrap">
+          <button id="swarmScopeBtn" class="scope-reset-btn active" type="button" style="display:none">含子代理</button>
+          <span id="turnCountBadge" class="badge">—</span>
+        </div>
       </div>
+      <div id="swarmSplitNote" class="swarm-split-note" style="display:none"></div>
       <div class="kv-grid">
         <div class="kv">
           <div class="kv-label" data-i18n="sessionCacheHit">累计缓存命中率</div>
@@ -869,6 +887,7 @@ export function renderMonitorHtml(viewMode = 'aux') {
           <div id="modelScopeCacheMeta" class="kv-sub">—</div>
         </div>
       </div>
+      <div id="modelScopeSwarmMeta" class="swarm-split-note" style="display:none;margin-top:0"></div>
       <div id="modelBreakdownBar" class="bar-track"></div>
       <div id="modelBreakdownList" class="breakdown-list"></div>
     </section>
@@ -893,6 +912,7 @@ export function renderMonitorHtml(viewMode = 'aux') {
   let timer = null;
   let activeTab = 'live';
   let heatmapMode = 'daily';
+  let includeSwarmTotals = true;
   let lastSnapshotData = null;
   let lastStatsData = null;
   let selectedStatsPeriod = null;
@@ -933,6 +953,13 @@ export function renderMonitorHtml(viewMode = 'aux') {
       totalOutPrefix: '累计输出 ',
       followConv: '跟随当前对话',
       stepsUnit: '步',
+      childrenBadgeFmt: (n) => n + '子代理',
+      inclSwarmBtn: '含子代理',
+      mainOnlyBtn: '仅主对话',
+      swarmSplitFmt: (mainTok, childCnt, childTok, pct, running) =>
+        '主对话 ' + mainTok + ' + ' + childCnt + ' 子代理 ' + childTok + ' (' + pct + '%)' + (running > 0 ? ' · ' + running + ' 运行中' : ''),
+      statsSwarmSplitFmt: (mainTok, subTok, pct) =>
+        '主对话 ' + mainTok + ' + Swarm/子代理 ' + subTok + ' (' + pct + '%)',
       callsUnit: ' 次调用',
       remainPrefix: '剩余 ',
       noCtxData: '暂无上下文数据',
@@ -1059,6 +1086,13 @@ export function renderMonitorHtml(viewMode = 'aux') {
       totalOutPrefix: 'Total Output ',
       followConv: 'Follow Active',
       stepsUnit: ' steps',
+      childrenBadgeFmt: (n) => n + ' subagents',
+      inclSwarmBtn: 'Incl. Swarm',
+      mainOnlyBtn: 'Main Only',
+      swarmSplitFmt: (mainTok, childCnt, childTok, pct, running) =>
+        'Main ' + mainTok + ' + ' + childCnt + ' subagents ' + childTok + ' (' + pct + '%)' + (running > 0 ? ' · ' + running + ' running' : ''),
+      statsSwarmSplitFmt: (mainTok, subTok, pct) =>
+        'Main ' + mainTok + ' + Swarm/Subagents ' + subTok + ' (' + pct + '%)',
       callsUnit: ' calls',
       remainPrefix: 'Remaining ',
       noCtxData: 'No context data',
@@ -1303,8 +1337,12 @@ export function renderMonitorHtml(viewMode = 'aux') {
     for (const c of list) {
       const opt = document.createElement('option');
       opt.value = c.id;
-      const prefix = c.status === 'CASCADE_RUN_STATUS_RUNNING' ? '● ' : '';
-      opt.textContent = prefix + c.summary + ' (' + c.stepCount + t('stepsUnit') + ')';
+      const runDot = c.status === 'CASCADE_RUN_STATUS_RUNNING' ? '● ' : '';
+      const indent = c.isChild ? '  ↳ ' : '';
+      const extra = !c.isChild && c.childCount > 0
+        ? ' · ' + dict().childrenBadgeFmt(c.childCount)
+        : '';
+      opt.textContent = indent + runDot + c.summary + ' (' + c.stepCount + t('stepsUnit') + extra + ')';
       sel.appendChild(opt);
     }
     sel.value = prev;
@@ -1583,7 +1621,37 @@ export function renderMonitorHtml(viewMode = 'aux') {
     }
 
     const turn = data.latestTurn;
-    const tot = data.sessionTotals;
+    const swarm = data.swarmSummary;
+    const hasSwarmChildren = Boolean(swarm && swarm.children && swarm.children.callCount > 0);
+    const tot = (hasSwarmChildren && includeSwarmTotals)
+      ? swarm.combined
+      : (swarm?.own || data.sessionTotals);
+
+    const swarmBtn = el('swarmScopeBtn');
+    const swarmNote = el('swarmSplitNote');
+    if (swarmBtn && swarmNote) {
+      if (hasSwarmChildren) {
+        swarmBtn.style.display = '';
+        swarmBtn.textContent = includeSwarmTotals ? t('inclSwarmBtn') : t('mainOnlyBtn');
+        swarmBtn.classList.toggle('active', includeSwarmTotals);
+        const ownSum = (swarm.own.inputTokens || 0) + (swarm.own.cacheReadTokens || 0) + (swarm.own.outputTokens || 0);
+        const chSum = (swarm.children.inputTokens || 0) + (swarm.children.cacheReadTokens || 0) + (swarm.children.outputTokens || 0);
+        const combSum = ownSum + chSum;
+        const pct = combSum > 0 ? Math.round((chSum / combSum) * 100) : 0;
+        swarmNote.style.display = '';
+        swarmNote.textContent = dict().swarmSplitFmt(
+          fmtTokens(ownSum),
+          swarm.childCount,
+          fmtTokens(chSum),
+          pct,
+          swarm.runningChildCount || 0,
+        );
+      } else {
+        swarmBtn.style.display = 'none';
+        swarmNote.style.display = 'none';
+      }
+    }
+
     el('modelBadge').textContent = turn?.model || '—';
     el('turnModelBadge').textContent = turn?.responseModel || turn?.model || '—';
     el('turnCountBadge').textContent = (tot?.callCount || 0) + t('callsUnit');
@@ -1818,12 +1886,14 @@ export function renderMonitorHtml(viewMode = 'aux') {
   }
 
   function resolveSelectedModels() {
-    if (!lastStatsData) return { label: t('allTimeScope'), models: [], isFiltered: false };
+    if (!lastStatsData) return { label: t('allTimeScope'), models: [], isFiltered: false, subagentTokens: 0, totalTokens: 0 };
     if (!selectedStatsPeriod) {
       return {
         label: t('allTimeScope'),
         models: Array.isArray(lastStatsData.modelBreakdown) ? lastStatsData.modelBreakdown : [],
         isFiltered: false,
+        subagentTokens: lastStatsData.summary?.totalSubagentTokens || 0,
+        totalTokens: lastStatsData.summary?.totalTokens || 0,
       };
     }
     const hm = lastStatsData.heatmap;
@@ -1835,6 +1905,8 @@ export function renderMonitorHtml(viewMode = 'aux') {
               label: d.date,
               models: Array.isArray(d.models) ? d.models : [],
               isFiltered: true,
+              subagentTokens: d.subagentTokens || 0,
+              totalTokens: d.tokens || 0,
             };
           }
         }
@@ -1848,11 +1920,13 @@ export function renderMonitorHtml(viewMode = 'aux') {
             label: rangeStr,
             models: Array.isArray(w.models) ? w.models : [],
             isFiltered: true,
+            subagentTokens: w.subagentTokens || 0,
+            totalTokens: w.totalTokens || 0,
           };
         }
       }
     }
-    return { label: selectedStatsPeriod.label, models: [], isFiltered: true };
+    return { label: selectedStatsPeriod.label, models: [], isFiltered: true, subagentTokens: 0, totalTokens: 0 };
   }
 
   function renderPricingEditor() {
@@ -1909,9 +1983,26 @@ export function renderMonitorHtml(viewMode = 'aux') {
     while (bar.firstChild) bar.removeChild(bar.firstChild);
     while (list.firstChild) list.removeChild(list.firstChild);
 
-    const { label, models, isFiltered } = resolveSelectedModels();
+    const { label, models, isFiltered, subagentTokens, totalTokens: scopeTotalTokens } = resolveSelectedModels();
     badge.textContent = label;
     resetBtn.style.display = isFiltered ? '' : 'none';
+
+    const swarmMetaEl = el('modelScopeSwarmMeta');
+    if (swarmMetaEl) {
+      const denomTok = scopeTotalTokens || models.reduce((acc, m) => acc + (m.totalTokens || 0), 0);
+      if (subagentTokens > 0 && denomTok > 0) {
+        const mainTok = Math.max(0, denomTok - subagentTokens);
+        const pct = ((subagentTokens / denomTok) * 100).toFixed(1);
+        swarmMetaEl.style.display = '';
+        swarmMetaEl.textContent = dict().statsSwarmSplitFmt(
+          fmtTokens(mainTok),
+          fmtTokens(subagentTokens),
+          pct,
+        );
+      } else {
+        swarmMetaEl.style.display = 'none';
+      }
+    }
 
     if (!models || models.length === 0) {
       if (costVal) costVal.textContent = '$0.00';
@@ -2123,6 +2214,11 @@ export function renderMonitorHtml(viewMode = 'aux') {
     selectedStatsPeriod = null;
     if (lastStatsData?.heatmap) renderHeatmap(lastStatsData.heatmap);
     renderModelBreakdown();
+  });
+
+  el('swarmScopeBtn').addEventListener('click', () => {
+    includeSwarmTotals = !includeSwarmTotals;
+    if (lastSnapshotData) renderSnapshot(lastSnapshotData);
   });
 
   el('pricingToggleBtn').addEventListener('click', () => {

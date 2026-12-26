@@ -178,6 +178,14 @@ function extractEntryMessageId(cm, u) {
   return typeof id === 'string' && id.trim() ? id.trim() : '';
 }
 
+function isSubagentTrajectory(id, info) {
+  const tm = info?.trajectoryMetadata;
+  if (!tm) return false;
+  if (tm.parentConversationId) return true;
+  if (tm.rootConversationId && tm.rootConversationId !== id) return true;
+  return Boolean(tm.subagentSpec);
+}
+
 function summarizeTrajectoryMetadata(
   metaResp,
   createdTime,
@@ -185,6 +193,7 @@ function summarizeTrajectoryMetadata(
   steps = null,
   modelLabelMap = null,
   seenMessageIds = null,
+  isSubagent = false,
 ) {
   const list = Array.isArray(metaResp?.generatorMetadata)
     ? metaResp.generatorMetadata
@@ -268,6 +277,7 @@ function summarizeTrajectoryMetadata(
     dayKey: fallbackDayKey,
     dailyBuckets,
     ownedMessageIds,
+    isSubagent: Boolean(isSubagent),
     hasModelBreakdown: true,
     hasDedupV2: true,
     durationSec: spanSec > 0 ? spanSec : Math.round(modelTimeSec),
@@ -404,10 +414,13 @@ function buildHeatmapData(dailyMap, peakDailyTokens, pricingOverrides = null) {
       const dayModels = rec && rec.models ? modelMapToSortedList(rec.models, pricingOverrides) : [];
       const dayCostUsd = dayModels.reduce((acc, m) => acc + m.costUsd, 0);
       const daySavedUsd = dayModels.reduce((acc, m) => acc + m.savedUsd, 0);
+      const daySubTokens = rec ? toNum(rec.subagentTokens) : 0;
 
       days.push({
         date: key,
         tokens,
+        mainTokens: Math.max(0, tokens - daySubTokens),
+        subagentTokens: daySubTokens,
         inputTokens: rec ? rec.inputTokens : 0,
         cacheReadTokens: rec ? rec.cacheReadTokens : 0,
         outputTokens: rec ? rec.outputTokens : 0,
@@ -421,11 +434,14 @@ function buildHeatmapData(dailyMap, peakDailyTokens, pricingOverrides = null) {
     const weekModelsList = modelMapToSortedList(weekModels, pricingOverrides);
     const weekCostUsd = weekModelsList.reduce((acc, m) => acc + m.costUsd, 0);
     const weekSavedUsd = weekModelsList.reduce((acc, m) => acc + m.savedUsd, 0);
+    const weekSubTokens = days.reduce((acc, d) => acc + (d.subagentTokens || 0), 0);
 
     weeks.push({
       startDate: days[0].date,
       endDate: days[6].date,
       totalTokens: weekTokens,
+      mainTokens: Math.max(0, weekTokens - weekSubTokens),
+      subagentTokens: weekSubTokens,
       inputTokens: weekInput,
       cacheReadTokens: weekCache,
       outputTokens: weekOutput,
@@ -442,6 +458,8 @@ function buildHeatmapData(dailyMap, peakDailyTokens, pricingOverrides = null) {
     startDate: w.startDate,
     endDate: w.endDate,
     totalTokens: w.totalTokens,
+    mainTokens: w.mainTokens,
+    subagentTokens: w.subagentTokens,
     inputTokens: w.inputTokens,
     cacheReadTokens: w.cacheReadTokens,
     outputTokens: w.outputTokens,
@@ -475,12 +493,18 @@ export async function getTokenStats(forceRefresh = false) {
         id,
         created: info?.createdTime || '',
         mod: info?.lastModifiedTime || '',
+        isSubagent: isSubagentTrajectory(id, info),
       }))
       .sort((a, b) => (a.created || '').localeCompare(b.created || ''));
 
+    let metaDirty = false;
     const toFetch = [];
     for (const item of orderedEntries) {
       const prev = store.conversations[item.id];
+      if (prev && prev.isSubagent !== item.isSubagent) {
+        prev.isSubagent = item.isSubagent;
+        metaDirty = true;
+      }
       if (
         !prev ||
         prev.lastModifiedTime !== item.mod ||
@@ -495,7 +519,7 @@ export async function getTokenStats(forceRefresh = false) {
 
     if (toFetch.length > 0) {
       const fetchedById = new Map();
-      await mapWithConcurrency(toFetch, MAX_CONCURRENCY, async ({ id, created, mod }) => {
+      await mapWithConcurrency(toFetch, MAX_CONCURRENCY, async ({ id, created, mod, isSubagent }) => {
         try {
           const createdDay = parseDayKeyFromIso(created);
           const modDay = parseDayKeyFromIso(mod);
@@ -512,7 +536,7 @@ export async function getTokenStats(forceRefresh = false) {
 
           const [metaResp, stepsResp] = await Promise.all([metaPromise, stepsPromise]);
           const steps = Array.isArray(stepsResp?.steps) ? stepsResp.steps : null;
-          fetchedById.set(id, { metaResp, steps, created, mod });
+          fetchedById.set(id, { metaResp, steps, created, mod, isSubagent });
         } catch {
           // Skip transient error for a single trajectory
         }
@@ -527,7 +551,6 @@ export async function getTokenStats(forceRefresh = false) {
         }
       }
 
-      let dirty = false;
       for (const item of orderedEntries) {
         const fetched = fetchedById.get(item.id);
         if (fetched) {
@@ -538,8 +561,9 @@ export async function getTokenStats(forceRefresh = false) {
             fetched.steps,
             modelLabelMap,
             seenMessageIds,
+            fetched.isSubagent,
           );
-          dirty = true;
+          metaDirty = true;
         } else {
           const prev = store.conversations[item.id];
           if (Array.isArray(prev?.ownedMessageIds)) {
@@ -547,14 +571,15 @@ export async function getTokenStats(forceRefresh = false) {
           }
         }
       }
-      if (dirty) {
-        saveStore(store);
-      }
+    }
+    if (metaDirty) {
+      saveStore(store);
     }
 
     const dailyMap = {};
     const overallModels = {};
     let totalTokens = 0;
+    let totalSubagentTokens = 0;
     let totalInputTokens = 0;
     let totalCacheReadTokens = 0;
     let totalOutputTokens = 0;
@@ -565,7 +590,9 @@ export async function getTokenStats(forceRefresh = false) {
       if (!rec || typeof rec !== 'object') continue;
       totalConversations += 1;
       const t = toNum(rec.totalTokens);
+      const isSub = Boolean(rec.isSubagent);
       totalTokens += t;
+      if (isSub) totalSubagentTokens += t;
       totalInputTokens += toNum(rec.inputTokens);
       totalCacheReadTokens += toNum(rec.cacheReadTokens);
       totalOutputTokens += toNum(rec.outputTokens);
@@ -579,13 +606,16 @@ export async function getTokenStats(forceRefresh = false) {
           if (!dailyMap[key]) {
             dailyMap[key] = {
               totalTokens: 0,
+              subagentTokens: 0,
               inputTokens: 0,
               cacheReadTokens: 0,
               outputTokens: 0,
               models: {},
             };
           }
-          dailyMap[key].totalTokens += toNum(b.totalTokens);
+          const bt = toNum(b.totalTokens);
+          dailyMap[key].totalTokens += bt;
+          if (isSub) dailyMap[key].subagentTokens += bt;
           dailyMap[key].inputTokens += toNum(b.inputTokens);
           dailyMap[key].cacheReadTokens += toNum(b.cacheReadTokens);
           dailyMap[key].outputTokens += toNum(b.outputTokens);
@@ -602,6 +632,7 @@ export async function getTokenStats(forceRefresh = false) {
         if (!dailyMap[key]) {
           dailyMap[key] = {
             totalTokens: 0,
+            subagentTokens: 0,
             inputTokens: 0,
             cacheReadTokens: 0,
             outputTokens: 0,
@@ -609,6 +640,7 @@ export async function getTokenStats(forceRefresh = false) {
           };
         }
         dailyMap[key].totalTokens += t;
+        if (isSub) dailyMap[key].subagentTokens += t;
         dailyMap[key].inputTokens += toNum(rec.inputTokens);
         dailyMap[key].cacheReadTokens += toNum(rec.cacheReadTokens);
         dailyMap[key].outputTokens += toNum(rec.outputTokens);
@@ -636,6 +668,8 @@ export async function getTokenStats(forceRefresh = false) {
       error: null,
       summary: {
         totalTokens,
+        totalMainTokens: Math.max(0, totalTokens - totalSubagentTokens),
+        totalSubagentTokens,
         totalInputTokens,
         totalCacheReadTokens,
         totalOutputTokens,
